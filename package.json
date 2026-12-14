@@ -58,13 +58,6 @@
     ],
     "extraResources": [
       {
-        "from": "resources/downloads",
-        "to": "downloads",
-        "filter": [
-          "小祥工作表-V2.1.apk"
-        ]
-      },
-      {
         "from": "electron/app-icon.ico",
         "to": "app-icon.ico"
       },

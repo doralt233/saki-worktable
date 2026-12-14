@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import { getRuntimeEnv, openExternalUrl } from '@/services/nativeBridge';
 
-export const DOWNLOAD_URL = 'https://github.com/doralt233/xiaoxiang-worktable/releases';
+export const DOWNLOAD_URL = 'https://github.com/doralt233/saki-worktable/releases';
 
 export function ClientDownloadSection() {
   const [failed, setFailed] = useState(false);
@@ -26,7 +26,7 @@ export function ClientDownloadSection() {
         <span className="flex-1">
           <span className="block font-semibold">前往 GitHub 发布页下载</span>
           <span className="block mt-1 text-xs text-slate-600 dark:text-slate-300">
-            Windows 电脑版（.exe）、Android 手机版（.apk）与完整源码压缩包
+            Windows 电脑版（.exe / 完整应用压缩包）和 Android 手机版（.apk）
           </span>
         </span>
         <ExternalLink className="h-5 w-5 shrink-0" />
