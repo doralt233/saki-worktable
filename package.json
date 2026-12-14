@@ -1,0 +1,115 @@
+{
+  "name": "campus-flow",
+  "version": "2.1.0",
+  "private": true,
+  "description": "CampusFlow - University timetable & smart priority memo app with JWXS web importer",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "electron:dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "electron:start": "npm run build && electron .",
+    "electron:dist": "npm run build && electron-builder",
+    "cap:sync": "npm run build && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/local-notifications": "^6.1.2",
+    "@capacitor/status-bar": "^6.0.2",
+    "canvas-confetti": "^1.9.3",
+    "lucide-react": "^0.460.0",
+    "pdfjs-dist": "^4.10.38",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0",
+    "@types/canvas-confetti": "^1.6.4",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.0",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "jsdom": "^25.0.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.15",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8",
+    "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "edu.campusflow.app",
+    "productName": "小祥工作表",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/downloads",
+        "to": "downloads",
+        "filter": [
+          "小祥工作表-V2.1.apk"
+        ]
+      },
+      {
+        "from": "electron/app-icon.ico",
+        "to": "app-icon.ico"
+      },
+      {
+        "from": "electron/app-icon.png",
+        "to": "app-icon.png"
+      }
+    ],
+    "win": {
+      "icon": "electron/app-icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "differentialPackage": false,
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "小祥工作表",
+      "deleteAppDataOnUninstall": false,
+      "language": "2052",
+      "installerIcon": "electron/app-icon.ico",
+      "uninstallerIcon": "electron/app-icon.ico",
+      "installerHeaderIcon": "electron/app-icon.ico",
+      "artifactName": "小祥工作表-Setup-V2.1.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Education"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.education"
+    }
+  }
+}

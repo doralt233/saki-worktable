@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        background: linear-gradient(135deg, #f3f7ff 0%, #eef2fb 100%);
+        color: #1e293b;
+        user-select: none;
+      }
+      .bar {
+        height: 68px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 10px;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+      }
+      .nav-btn {
+        height: 34px;
+        min-width: 34px;
+        padding: 0 10px;
+        border-radius: 10px;
+        border: 1px solid rgba(15, 23, 42, 0.1);
+        background: rgba(255, 255, 255, 0.85);
+        color: #334155;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+      }
+      .nav-btn:hover {
+        background: #ffffff;
+        border-color: rgba(0, 122, 255, 0.35);
+      }
+      .url-form {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 140px;
+      }
+      .url-input {
+        width: 100%;
+        height: 36px;
+        padding: 0 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        background: rgba(255, 255, 255, 0.92);
+        color: #0f172a;
+        font-size: 13px;
+        outline: none;
+      }
+      .url-input:focus {
+        border-color: #007aff;
+        box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.15);
+      }
+      .badge-btn {
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #0f766e;
+        background: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(16, 185, 129, 0.28);
+        padding: 0 11px;
+        border-radius: 10px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+      }
+      .badge-btn:hover {
+        background: rgba(16, 185, 129, 0.22);
+      }
+      .badge-btn.active {
+        background: #0f766e;
+        color: #ffffff;
+        border-color: #0f766e;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: #10b981;
+      }
+      .dot.off {
+        background: #94a3b8;
+      }
+      .cookie-quick-btn {
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0 11px;
+        border-radius: 10px;
+        border: 1px solid rgba(37, 99, 235, 0.28);
+        background: rgba(59, 130, 246, 0.12);
+        color: #1d4ed8;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+      }
+      .cookie-quick-btn:hover {
+        background: rgba(59, 130, 246, 0.2);
+      }
+      .account-panel {
+        display: none;
+        height: 258px;
+        padding: 10px 14px;
+        background: rgba(255, 255, 255, 0.94);
+        border-bottom: 1px solid rgba(15, 23, 42, 0.12);
+        overflow-y: auto;
+      }
+      .account-panel.open {
+        display: block;
+      }
+      .panel-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+      .chk-group {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 12px;
+        color: #334155;
+      }
+      .chk-group label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+      }
+      .panel-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .mini-btn {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        background: #ffffff;
+        color: #1e293b;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .mini-btn.primary {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #ffffff;
+      }
+      .mini-btn.danger {
+        color: #dc2626;
+        border-color: rgba(220, 38, 38, 0.25);
+        background: rgba(254, 226, 226, 0.55);
+      }
+      .acct-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      .cookie-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 9px;
+        margin-bottom: 8px;
+        border-radius: 10px;
+        background: rgba(59, 130, 246, 0.07);
+        border: 1px solid rgba(59, 130, 246, 0.18);
+        transition: box-shadow 0.2s ease, border-color 0.2s ease;
+      }
+      .cookie-row.highlight {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+      }
+      .cookie-row-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: #1e40af;
+        margin-right: 2px;
+        white-space: nowrap;
+      }
+      .acct-input {
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 8px;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        background: #ffffff;
+        font-size: 12px;
+        outline: none;
+      }
+      .cookie-input {
+        flex: 1;
+        min-width: 210px;
+      }
+      .acct-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .acct-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 8px;
+        border-radius: 9px;
+        background: #f1f5f9;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        font-size: 12px;
+      }
+      .acct-chip strong {
+        color: #0f172a;
+      }
+      .acct-chip small {
+        color: #64748b;
+      }
+      .primary-btn {
+        height: 36px;
+        padding: 0 11px;
+        border-radius: 12px;
+        border: none;
+        background: linear-gradient(135deg, #007aff 0%, #3b82f6 100%);
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(0, 122, 255, 0.28);
+        white-space: nowrap;
+        transition: transform 0.12s ease, opacity 0.15s ease;
+      }
+      .primary-btn:hover {
+        opacity: 0.94;
+      }
+      .primary-btn:active {
+        transform: scale(0.97);
+      }
+      .ai-btn {
+        height: 36px;
+        padding: 0 11px;
+        border-radius: 12px;
+        border: none;
+        background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.28);
+        white-space: nowrap;
+        transition: transform 0.12s ease, opacity 0.15s ease;
+      }
+      .ai-btn:hover {
+        opacity: 0.94;
+      }
+      .ai-btn:active {
+        transform: scale(0.97);
+      }
+      .status-text {
+        font-size: 12px;
+        color: #2563eb;
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <button class="nav-btn" id="btnBack" title="后退">←</button>
+      <button class="nav-btn" id="btnForward" title="前进">→</button>
+      <button class="nav-btn" id="btnReload" title="刷新">↻</button>
+      <button class="nav-btn" id="btnHome" title="回到教务首页">首页</button>
+      <form class="url-form" id="urlForm">
+        <input
+          class="url-input"
+          id="urlInput"
+          type="text"
+          value="https://jwxs.tcu.edu.cn/"
+          placeholder="输入教务地址或 WebVPN 地址..."
+        />
+      </form>
+      <button class="badge-btn" id="btnAccounts" title="保存本地加密账号、保持登录状态与同步 Cookie">
+        <span class="dot" id="sessionDot"></span>
+        <span>账号 / Cookie</span>
+      </button>
+      <button class="cookie-quick-btn" id="btnCookieQuick" title="导出、复制或导入双端登录 Cookie">
+        Cookie 同步
+      </button>
+      <span class="status-text" id="statusText"></span>
+      <button class="nav-btn" id="btnDiagnostic" title="若识别异常，导出脱敏后的表格结构快照用于调试适配">
+        脱敏快照
+      </button>
+      <button class="nav-btn" id="btnExportHtml" title="将当前已渲染网页保存为 .html 文件，可用于离线导入或排查适配">
+        导出 HTML
+      </button>
+      <button class="primary-btn" id="btnExtract">
+        识别并导入课表
+      </button>
+      <button class="ai-btn" id="btnExtractAi" title="抓取当前教务页面内容（含纯图截图）并交由 AI 智能识别课表">
+        AI 识别课表
+      </button>
+    </div>
+    <div class="account-panel" id="accountPanel">
+      <div class="panel-top">
+        <div class="chk-group">
+          <label><input type="checkbox" id="chkKeepSession" /> 记录登录状态（保持 Cookie）</label>
+          <label><input type="checkbox" id="chkAutoFill" /> 登录页自动填充账号</label>
+        </div>
+        <div class="panel-actions">
+          <button class="mini-btn primary" id="btnCaptureAccount">保存当前页已填账号</button>
+          <button class="mini-btn danger" id="btnClearSession">清除登录态</button>
+        </div>
+      </div>
+      <div class="cookie-row" id="cookieRow">
+        <span class="cookie-row-label">Cookie 跨端同步</span>
+        <button class="mini-btn primary" id="btnExportCookies" title="保存当前登录态为 jwxs-cookies.json">导出 Cookie 文件</button>
+        <button class="mini-btn" id="btnCopyCookies" title="将当前 Cookie JSON 直接复制到剪贴板">复制 Cookie</button>
+        <button class="mini-btn" id="btnImportCookies" title="选择手机端/桌面端导出的 Cookie 文件导入">导入 Cookie 文件</button>
+        <input class="acct-input cookie-input" id="inpCookieText" placeholder="或直接粘贴手机端复制的 Cookie JSON / k=v..." />
+        <button class="mini-btn primary" id="btnPasteImportCookies">粘贴导入</button>
+      </div>
+      <div class="acct-form">
+        <input class="acct-input" id="inpLabel" placeholder="备注（可选，默认当前域名）" style="width: 165px;" />
+        <input class="acct-input" id="inpUser" placeholder="学号 / 账号" style="width: 165px;" />
+        <input class="acct-input" id="inpPass" type="password" placeholder="密码（本机加密存储）" style="width: 175px;" />
+        <button class="mini-btn" id="btnAddAccount">添加保存</button>
+      </div>
+      <div class="acct-list" id="acctList"></div>
+    </div>
+    <script>
+      const api = window.importerBarAPI;
+      const urlInput = document.getElementById('urlInput');
+      const statusText = document.getElementById('statusText');
+      const btnAccounts = document.getElementById('btnAccounts');
+      const btnCookieQuick = document.getElementById('btnCookieQuick');
+      const sessionDot = document.getElementById('sessionDot');
+      const accountPanel = document.getElementById('accountPanel');
+      const cookieRow = document.getElementById('cookieRow');
+      const chkKeepSession = document.getElementById('chkKeepSession');
+      const chkAutoFill = document.getElementById('chkAutoFill');
+      const acctList = document.getElementById('acctList');
+      const inpLabel = document.getElementById('inpLabel');
+      const inpUser = document.getElementById('inpUser');
+      const inpPass = document.getElementById('inpPass');
+      const inpCookieText = document.getElementById('inpCookieText');
+
+      let panelOpen = false;
+      let latestAccountState = { keepLoginSession: true, autoFill: true, currentHost: '', accounts: [] };
+
+      if (new URLSearchParams(location.search).get('mode') === 'exam') {
+        const extract = document.getElementById('btnExtract');
+        const extractAi = document.getElementById('btnExtractAi');
+        extract.textContent = '识别考试';
+        extractAi.textContent = 'AI 识别考试';
+        extractAi.title = '将考试页面交由 AI 识别';
+      }
+
+      function renderAccountState(state) {
+        latestAccountState = state || latestAccountState;
+        chkKeepSession.checked = Boolean(latestAccountState.keepLoginSession);
+        chkAutoFill.checked = Boolean(latestAccountState.autoFill);
+        sessionDot.classList.toggle('off', !latestAccountState.keepLoginSession);
+
+        acctList.innerHTML = '';
+        const list = latestAccountState.accounts || [];
+        if (list.length === 0) {
+          const empty = document.createElement('span');
+          empty.style.fontSize = '12px';
+          empty.style.color = '#64748b';
+          empty.textContent = '暂无本地保存账号：可点击上方「保存当前页已填账号」或在左侧手动添加。';
+          acctList.appendChild(empty);
+          return;
+        }
+        list.forEach((acct) => {
+          const chip = document.createElement('div');
+          chip.className = 'acct-chip';
+
+          const info = document.createElement('span');
+          info.innerHTML = '<strong></strong> <small></small>';
+          info.querySelector('strong').textContent = acct.username;
+          info.querySelector('small').textContent = acct.label || acct.host || '';
+
+          const fillBtn = document.createElement('button');
+          fillBtn.className = 'mini-btn primary';
+          fillBtn.textContent = '填充';
+          fillBtn.onclick = async () => {
+            await window.importerBarAPI.fillAccount(acct.id);
+          };
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'mini-btn danger';
+          delBtn.textContent = '删除';
+          delBtn.onclick = async () => {
+            const res = await window.importerBarAPI.deleteAccount(acct.id);
+            if (res?.ok) renderAccountState({ ...latestAccountState, accounts: res.accounts });
+          };
+
+          chip.appendChild(info);
+          chip.appendChild(fillBtn);
+          chip.appendChild(delBtn);
+          acctList.appendChild(chip);
+        });
+      }
+
+      async function refreshAccountState() {
+        if (!api) return;
+        try {
+          const state = await api.getAccountState();
+          renderAccountState(state);
+        } catch {
+          // Ignore transient IPC init error
+        }
+      }
+
+      async function setPanelExpanded(nextOpen) {
+        panelOpen = Boolean(nextOpen);
+        btnAccounts.classList.toggle('active', panelOpen);
+        accountPanel.classList.toggle('open', panelOpen);
+        if (api) {
+          await api.togglePanel(panelOpen);
+        }
+        if (panelOpen) {
+          await refreshAccountState();
+        }
+      }
+
+      btnAccounts.onclick = async () => {
+        await setPanelExpanded(!panelOpen);
+      };
+
+      btnCookieQuick.onclick = async () => {
+        if (!panelOpen) {
+          await setPanelExpanded(true);
+        }
+        cookieRow.classList.add('highlight');
+        inpCookieText.focus();
+        window.setTimeout(() => {
+          cookieRow.classList.remove('highlight');
+        }, 1200);
+      };
+
+      chkKeepSession.onchange = async () => {
+        const res = await api?.setPrefs({ keepLoginSession: chkKeepSession.checked });
+        renderAccountState({ ...latestAccountState, keepLoginSession: Boolean(res?.keepLoginSession) });
+      };
+
+      chkAutoFill.onchange = async () => {
+        const res = await api?.setPrefs({ autoFill: chkAutoFill.checked });
+        renderAccountState({ ...latestAccountState, autoFill: Boolean(res?.autoFill) });
+      };
+
+      document.getElementById('btnClearSession').onclick = async () => {
+        await api?.clearSession();
+      };
+
+      document.getElementById('btnExportCookies').onclick = async () => {
+        const res = await api?.exportCookies();
+        if (res?.ok) {
+          statusText.textContent = `已导出 ${res.count} 条 Cookie`;
+        } else if (!res?.canceled) {
+          statusText.textContent = res?.error || '导出 Cookie 失败';
+        }
+      };
+
+      document.getElementById('btnCopyCookies').onclick = async () => {
+        const res = await api?.exportCookies({ copyOnly: true });
+        if (res?.ok) {
+          statusText.textContent = `已复制 ${res.count} 条 Cookie JSON`;
+        } else {
+          statusText.textContent = res?.error || '复制 Cookie 失败';
+        }
+      };
+
+      document.getElementById('btnImportCookies').onclick = async () => {
+        const res = await api?.importCookies();
+        if (res?.ok) {
+          renderAccountState({ ...latestAccountState, keepLoginSession: true });
+          statusText.textContent = `已导入 ${res.count} 条 Cookie`;
+        } else if (!res?.canceled) {
+          statusText.textContent = res?.error || '导入 Cookie 失败';
+        }
+      };
+
+      document.getElementById('btnPasteImportCookies').onclick = async () => {
+        const raw = inpCookieText.value.trim();
+        if (!raw) {
+          statusText.textContent = '请先粘贴 Cookie JSON 或 k=v 字符串';
+          inpCookieText.focus();
+          return;
+        }
+        const res = await api?.importCookies(raw);
+        if (res?.ok) {
+          inpCookieText.value = '';
+          renderAccountState({ ...latestAccountState, keepLoginSession: true });
+          statusText.textContent = `已导入 ${res.count} 条 Cookie`;
+        } else {
+          statusText.textContent = res?.error || '粘贴导入 Cookie 失败';
+        }
+      };
+
+      document.getElementById('btnCaptureAccount').onclick = async () => {
+        const res = await api?.capturePageAccount();
+        if (res?.ok) {
+          renderAccountState({ ...latestAccountState, accounts: res.accounts });
+        } else {
+          statusText.textContent = res?.error || '未捕获到账号';
+        }
+      };
+
+      document.getElementById('btnAddAccount').onclick = async () => {
+        const username = inpUser.value.trim();
+        const password = inpPass.value;
+        if (!username) {
+          statusText.textContent = '请填写学号或账号';
+          return;
+        }
+        const res = await api?.saveAccount({
+          label: inpLabel.value.trim(),
+          username,
+          password,
+        });
+        if (res?.ok) {
+          inpPass.value = '';
+          renderAccountState({ ...latestAccountState, accounts: res.accounts });
+          statusText.textContent = '已加密保存账号';
+        }
+      };
+
+      document.getElementById('btnBack').onclick = () => api?.goBack();
+      document.getElementById('btnForward').onclick = () => api?.goForward();
+      document.getElementById('btnReload').onclick = () => api?.reload();
+      document.getElementById('btnHome').onclick = () => api?.goHome();
+      document.getElementById('btnExtract').onclick = () => {
+        statusText.textContent = '正在扫描课表...';
+        api?.extractSchedule({ preferAi: false });
+      };
+      document.getElementById('btnExtractAi').onclick = () => {
+        statusText.textContent = '正在抓取页面交由 AI 识别...';
+        api?.extractSchedule({ preferAi: true });
+      };
+      document.getElementById('btnDiagnostic').onclick = () => {
+        statusText.textContent = '正在导出脱敏快照...';
+        api?.exportDiagnostic();
+      };
+      document.getElementById('btnExportHtml').onclick = async () => {
+        statusText.textContent = '正在导出网页 HTML...';
+        const res = await api?.exportHtml();
+        if (res?.ok) {
+          statusText.textContent = '已导出网页 HTML';
+        } else if (res?.canceled) {
+          statusText.textContent = '';
+        } else if (res?.error) {
+          statusText.textContent = res.error;
+        }
+      };
+
+      document.getElementById('urlForm').onsubmit = (e) => {
+        e.preventDefault();
+        api?.navigate(urlInput.value);
+      };
+
+      api?.onUrlChanged(({ url }) => {
+        if (document.activeElement !== urlInput && url) {
+          urlInput.value = url;
+        }
+      });
+
+      api?.onStatus(({ message }) => {
+        statusText.textContent = message || '';
+      });
+
+      refreshAccountState();
+    </script>
+  </body>
+</html>
