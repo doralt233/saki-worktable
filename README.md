@@ -24,7 +24,7 @@
 | :---: | :---: |
 | ![今日专注](docs/screenshots/today-desktop.png) | ![我的课表](docs/screenshots/timetable-desktop.png) |
 
-| 智能备忘 | 成就复盘与月光琴键 |
+| 智能备忘 | 成就复盘 |
 | :---: | :---: |
 | ![智能备忘](docs/screenshots/memo-desktop.png) | ![成就复盘](docs/screenshots/stats-desktop.png) |
 
