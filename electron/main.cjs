@@ -831,6 +831,7 @@ async function runScriptAcrossFrames(webContents, script) {
 }
 
 function registerIpcHandlers() {
+  require('./lan.cjs').registerLan(ipcMain, () => mainWindow);
   ipcMain.handle('app:version', () => app.getVersion());
 
   ipcMain.handle('storage:load', () => {
@@ -2151,7 +2152,7 @@ async function downloadDesktopPackageFromUrl(
       signal: controller.signal,
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36 SakiWorktable/2.2',
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36 SakiWorktable/2.3',
         Accept: 'application/octet-stream, */*',
       },
     });

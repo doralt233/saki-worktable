@@ -38,3 +38,19 @@ contextBridge.exposeInMainWorld('campusAPI', {
   aiChatCompletions: (payload) =>
     ipcRenderer.invoke('ai:chat-completions', payload),
 });
+
+contextBridge.exposeInMainWorld('lanBridge', {
+  addresses: () => ipcRenderer.invoke('lan:addresses'),
+  start: ip => ipcRenderer.invoke('lan:start', ip),
+  stop: () => ipcRenderer.invoke('lan:stop'),
+  receive: callback => {
+    const handler = (_event,id,packet) => {
+      Promise.resolve(callback(packet)).then(
+        reply => ipcRenderer.send('lan:reply', id, reply),
+        () => ipcRenderer.send('lan:reply', id, null)
+      );
+    };
+    ipcRenderer.on('lan:request', handler);
+    return () => ipcRenderer.removeListener('lan:request',handler);
+  },
+});

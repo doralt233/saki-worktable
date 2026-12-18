@@ -1,3 +1,4 @@
+import { LanPanel } from '@/components/LanPanel';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
@@ -1170,6 +1171,7 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
+      <LanPanel />
       {/* Cross-device Client Downloads */}
       <ClientDownloadSection />
 

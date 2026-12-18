@@ -1,3 +1,5 @@
+import {useLan} from '@/hooks/useLan';
+import {LanPrompt} from '@/components/LanPanel';
 import React, {
   createContext,
   useCallback,
@@ -84,6 +86,7 @@ export interface ToastNotice {
 interface AppContextValue {
   state: AppState;
   loaded: boolean;
+  lan: ReturnType<typeof useLan>;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   selectedWeek: number;
@@ -199,6 +202,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const toastTimerRef = useRef<number | null>(null);
   const stateRef = useRef<AppState>(state);
+  const lan = useLan(stateRef,setState);
 
   useEffect(() => {
     stateRef.current = state;
@@ -1127,6 +1131,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       value={{
         state,
         loaded,
+        lan,
         activeTab,
         setActiveTab,
         selectedWeek,
@@ -1178,6 +1183,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       }}
     >
       {children}
+      <LanPrompt />
     </AppContext.Provider>
   );
 };
