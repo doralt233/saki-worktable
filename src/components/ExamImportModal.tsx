@@ -3,9 +3,15 @@ import { GlassDialog } from '@/components/GlassDialog';
 import { useApp } from '@/context/AppContext';
 import { isNativeImporterAvailable } from '@/services/nativeBridge';
 import { compactExamSource, examKey, parseExamSource, recognizeExamFile, recognizeExams, validExam } from '@/services/examRecognition';
+import { findSimilarExams, type ExamMatchCandidate } from '@/utils/duplicateDetection';
 import { normalizeAiConfig } from '@/utils/timetableProfiles';
 
 type Row = ReturnType<typeof parseExamSource>[number];
+
+interface PendingImportEntry {
+  row: Row;
+  match: ExamMatchCandidate | null;
+}
 
 export function ExamImportModal({ onClose }: { onClose: () => void }) {
   const { state, pendingExtract, clearPendingExtract, launchJwxsImporter, saveExam, activeTimetable } = useApp();
@@ -16,6 +22,7 @@ export function ExamImportModal({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pendingEntries, setPendingEntries] = useState<PendingImportEntry[] | null>(null);
   const config = normalizeAiConfig(state.settings.ai);
   const aiReady = config.enabled && config.baseUrl && config.model && (config.apiKey || config.provider === 'custom');
   const received = useRef(pendingExtract);
@@ -23,6 +30,7 @@ export function ExamImportModal({ onClose }: { onClose: () => void }) {
   currentAi.current = { config, aiReady };
   const showResult = (exams: Row[], warning = '') => {
     setRows(exams);
+    setPendingEntries(null);
     setStatus([exams.length ? `识别到 ${exams.length} 场，请核对后导入。` : '未识别到考试，请试试 AI 或粘贴带日期和时间的考试名单。', warning].filter(Boolean).join(' '));
   };
   useEffect(() => {
@@ -77,22 +85,105 @@ export function ExamImportModal({ onClose }: { onClose: () => void }) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally { setBusy(false); }
   };
-  const importRows = () => {
-    const seen = new Set(state.exams.filter(exam => !exam.isSample).map(examKey));
+  const executeImport = (entries: PendingImportEntry[], strategy: 'replace' | 'keep_both' | 'skip_conflicts') => {
     let count = 0;
+    const baseStamp = Date.now().toString(36);
+    for (const entry of entries) {
+      if (strategy === 'skip_conflicts' && entry.match) {
+        continue;
+      }
+      const existingExam = strategy === 'replace' ? entry.match?.exam : undefined;
+      saveExam({
+        ...entry.row,
+        id: existingExam?.id || `exam-${baseStamp}-${count}`,
+        location: entry.row.location || '待定',
+        autoReminderMinutes: existingExam?.autoReminderMinutes?.length
+          ? existingExam.autoReminderMinutes
+          : [1440, 120],
+      });
+      count += 1;
+    }
+    setPendingEntries(null);
+    if (!count) {
+      setStatus('没有需要新增的考试。');
+      return;
+    }
+    onClose();
+  };
+
+  const importRows = () => {
+    const seen = new Set<string>();
+    const entries: PendingImportEntry[] = [];
     for (const row of rows) {
       const key = examKey(row);
       if (seen.has(key)) continue;
       seen.add(key);
-      saveExam({ ...row, id: `exam-${Date.now().toString(36)}-${count++}`, location: row.location || '待定', autoReminderMinutes: [1440, 120] });
+      const candidates = findSimilarExams(row, state.exams);
+      entries.push({ row, match: candidates[0] ?? null });
     }
-    if (!count) { setStatus('这些考试已存在。'); return; }
-    onClose();
+    if (!entries.length) {
+      setStatus('没有可导入的考试。');
+      return;
+    }
+    if (entries.some(entry => entry.match !== null)) {
+      setPendingEntries(entries);
+      return;
+    }
+    executeImport(entries, 'keep_both');
   };
 
+  const conflictEntries = pendingEntries?.filter(entry => entry.match !== null) ?? [];
+  const cleanCount = pendingEntries ? pendingEntries.length - conflictEntries.length : 0;
+
   return <GlassDialog open onClose={onClose} title="识别考试" subtitle={`导入到「${activeTimetable.name}」`} maxWidthClass="w-[min(96vw,760px)]"
-    footer={<button type="button" disabled={busy || !rows.length || !rows.every(validExam)}
+    footer={pendingEntries ? null : <button type="button" disabled={busy || !rows.length || !rows.every(validExam)}
       className="rounded-xl bg-blue-600 px-4 py-2 text-white disabled:opacity-50" onClick={importRows}>导入已校对的考试</button>}>
+    {pendingEntries ? <div className="space-y-4">
+      <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs space-y-1">
+        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          检测到 {conflictEntries.length} 场与已有安排大致相同的考试
+        </div>
+        <p className="text-slate-700 dark:text-slate-300">
+          你可以选择直接替换已有考试以更新考场/时间，或者全部保留两者（同时保留新旧两条记录）。
+        </p>
+      </div>
+      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+        {conflictEntries.map((entry, idx) => (
+          <div key={idx} className="rounded-2xl border border-slate-400/30 bg-white/45 dark:bg-white/5 p-3 text-xs space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-slate-900 dark:text-slate-100">新识别：{entry.row.title}</span>
+              <span className="text-slate-600 dark:text-slate-300">
+                {entry.row.date} {entry.row.startTime}–{entry.row.endTime} · {entry.row.location || '待定'}
+              </span>
+            </div>
+            {entry.match && <div className="text-slate-600 dark:text-slate-400">
+              已有记录：{entry.match.exam.title}（{entry.match.exam.date} {entry.match.exam.startTime}–{entry.match.exam.endTime} · {entry.match.exam.location}）
+            </div>}
+            {entry.match && <div className="flex flex-wrap gap-1">
+              {entry.match.reasons.map(reason => (
+                <span key={reason} className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/12 text-blue-700 dark:text-blue-300">
+                  {reason}
+                </span>
+              ))}
+            </div>}
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <button type="button" className="rounded-xl px-3.5 py-2 text-xs font-medium bg-slate-900/5 dark:bg-white/10"
+          onClick={() => setPendingEntries(null)}>返回校对</button>
+        <div className="flex flex-wrap gap-2">
+          {cleanCount > 0 && (
+            <button type="button" className="rounded-xl px-3.5 py-2 text-xs font-medium glass-pill"
+              onClick={() => executeImport(pendingEntries, 'skip_conflicts')}>仅导入无冲突项 ({cleanCount})</button>
+          )}
+          <button type="button" className="rounded-xl px-3.5 py-2 text-xs font-semibold glass-pill"
+            onClick={() => executeImport(pendingEntries, 'keep_both')}>全部保留两者</button>
+          <button type="button" className="rounded-xl px-4 py-2 text-xs font-semibold bg-blue-600 text-white"
+            onClick={() => executeImport(pendingEntries, 'replace')}>替换已有并导入</button>
+        </div>
+      </div>
+    </div> : <>
     <div className="flex flex-wrap gap-2">
       {([['web', '网页识别'], ['local', '本地识别'], ['ai', 'AI 识别']] as const).map(([id, label]) =>
         <button key={id} type="button" disabled={busy} aria-pressed={mode === id}
@@ -125,5 +216,6 @@ export function ExamImportModal({ onClose }: { onClose: () => void }) {
         </label>)}
       <button type="button" className="justify-self-start text-sm text-rose-600" onClick={() => setRows(rows.filter((_, i) => i !== index))}>移除此场</button>
     </fieldset>)}
+    </>}
   </GlassDialog>;
 }

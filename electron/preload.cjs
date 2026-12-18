@@ -23,6 +23,16 @@ contextBridge.exposeInMainWorld('campusAPI', {
     ipcRenderer.invoke('settings:auto-launch-set', payload),
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   openExternalUrl: (url) => ipcRenderer.invoke('shell:open-external', url),
+  downloadAndInstallUpdate: (options) =>
+    ipcRenderer.invoke('updater:download-and-install', options),
+  installDownloadedUpdate: (options) =>
+    ipcRenderer.invoke('updater:install-downloaded', options),
+  cancelUpdateDownload: () => ipcRenderer.invoke('updater:cancel'),
+  onUpdateDownloadProgress: (cb) => {
+    const handler = (_e, progress) => cb(progress);
+    ipcRenderer.on('updater:download-progress', handler);
+    return () => ipcRenderer.removeListener('updater:download-progress', handler);
+  },
   recognizeImageOcr: (pngBase64) =>
     ipcRenderer.invoke('ocr:recognize-image', pngBase64),
   aiChatCompletions: (payload) =>

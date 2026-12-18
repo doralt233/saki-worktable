@@ -135,6 +135,32 @@ declare global {
       }>;
       getAppVersion: () => Promise<string>;
       openExternalUrl: (url: string) => Promise<{ ok: boolean; error?: string }>;
+      downloadAndInstallUpdate?: (options: {
+        url: string;
+        urls?: string[];
+        fileName?: string;
+        sha256?: string;
+      }) => Promise<{
+        status: 'installing' | 'permission_required';
+        fileName: string;
+        verifiedSha256?: boolean;
+        usedUrl?: string;
+      }>;
+      installDownloadedUpdate?: (options: {
+        fileName?: string;
+      }) => Promise<{ status: 'installing' | 'permission_required' }>;
+      cancelUpdateDownload?: () => Promise<void>;
+      onUpdateDownloadProgress?: (
+        cb: (event: {
+          progress: number;
+          downloadedBytes: number;
+          totalBytes: number;
+          sourceUrl?: string;
+          attempt?: number;
+          totalAttempts?: number;
+          stage?: 'connecting' | 'downloading' | 'verifying';
+        }) => void
+      ) => () => void;
       recognizeImageOcr?: (pngBase64: string) => Promise<NativeOcrResult>;
       aiChatCompletions?: (payload: {
         url: string;

@@ -14,6 +14,7 @@ const {
   session,
   clipboard,
 } = require('electron');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -1723,6 +1724,119 @@ function registerIpcHandlers() {
     return { ok: true };
   });
 
+  ipcMain.handle('updater:cancel', () => {
+    desktopUpdateCancelled = true;
+    if (desktopUpdateAbortController) {
+      try {
+        desktopUpdateAbortController.abort();
+      } catch {
+        // Ignore abort errors
+      }
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('updater:install-downloaded', async (_event, options) => {
+    const targetFile = getDesktopUpdateFilePath(options?.fileName);
+    if (!isValidDesktopPackage(targetFile, path.basename(targetFile))) {
+      throw new Error('安装包不存在或已损坏，请重新下载');
+    }
+    const openErr = await shell.openPath(targetFile);
+    if (openErr) {
+      throw new Error(`无法启动安装程序：${openErr}`);
+    }
+    return { status: 'installing' };
+  });
+
+  ipcMain.handle('updater:download-and-install', async (_event, options) => {
+    const candidates = collectDesktopCandidateUrls(options);
+    if (candidates.length === 0) {
+      throw new Error('缺少安装包下载地址');
+    }
+    if (desktopUpdateDownloading) {
+      throw new Error('正在下载更新，请稍候');
+    }
+    desktopUpdateDownloading = true;
+    desktopUpdateCancelled = false;
+
+    const targetFile = getDesktopUpdateFilePath(options?.fileName);
+    const partFile = `${targetFile}.part`;
+    const expectedSha256 = normalizeDesktopSha256(options?.sha256);
+
+    try {
+      const updateDir = path.dirname(targetFile);
+      if (fs.existsSync(updateDir)) {
+        for (const entry of fs.readdirSync(updateDir)) {
+          const full = path.join(updateDir, entry);
+          if (full !== partFile) {
+            try {
+              fs.unlinkSync(full);
+            } catch {
+              // Ignore cleanup errors
+            }
+          }
+        }
+      }
+
+      let succeededUrl = null;
+      let lastError = null;
+      const totalAttempts = candidates.length;
+
+      for (let i = 0; i < totalAttempts; i++) {
+        if (desktopUpdateCancelled) {
+          try {
+            if (fs.existsSync(partFile)) fs.unlinkSync(partFile);
+          } catch {}
+          throw new Error('Cancelled');
+        }
+        const candidate = candidates[i];
+        try {
+          succeededUrl = await downloadDesktopPackageFromUrl(
+            candidate,
+            partFile,
+            expectedSha256,
+            i + 1,
+            totalAttempts
+          );
+          break;
+        } catch (err) {
+          try {
+            if (fs.existsSync(partFile)) fs.unlinkSync(partFile);
+          } catch {}
+          if (desktopUpdateCancelled || String(err?.message || '').includes('Cancelled')) {
+            throw new Error('Cancelled');
+          }
+          lastError = err;
+        }
+      }
+
+      if (!succeededUrl) {
+        const reason = lastError?.message ? String(lastError.message) : '网络异常';
+        throw new Error(`所有下载线路均失败（共尝试 ${totalAttempts} 条）：${reason}`);
+      }
+
+      if (fs.existsSync(targetFile)) {
+        fs.unlinkSync(targetFile);
+      }
+      fs.renameSync(partFile, targetFile);
+
+      const openErr = await shell.openPath(targetFile);
+      if (openErr) {
+        throw new Error(`安装包已保存，但拉起安装程序失败：${openErr}`);
+      }
+
+      return {
+        status: 'installing',
+        fileName: path.basename(targetFile),
+        verifiedSha256: Boolean(expectedSha256),
+        usedUrl: succeededUrl,
+      };
+    } finally {
+      desktopUpdateAbortController = null;
+      desktopUpdateDownloading = false;
+    }
+  });
+
   ipcMain.handle('ocr:recognize-image', async (_event, pngBase64) => {
     if (process.platform !== 'win32') {
       return {
@@ -1924,6 +2038,254 @@ try {
       child.stdin.end();
     }
   });
+}
+
+let desktopUpdateDownloading = false;
+let desktopUpdateCancelled = false;
+let desktopUpdateAbortController = null;
+
+function getDesktopUpdateFilePath(rawName) {
+  let safeName =
+    typeof rawName === 'string' && rawName.trim()
+      ? rawName.trim().replace(/[^a-zA-Z0-9._-]/g, '_')
+      : 'SakiWorktable-Setup-update.exe';
+  if (!/\.(exe|zip)$/i.test(safeName)) {
+    safeName = `${safeName}.exe`;
+  }
+  const updateDir = path.join(app.getPath('temp'), 'saki-worktable-updates');
+  fs.mkdirSync(updateDir, { recursive: true });
+  return path.join(updateDir, safeName);
+}
+
+function normalizeDesktopSha256(raw) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(cleaned) ? cleaned : null;
+}
+
+function isValidDesktopPackage(filePath, fileName) {
+  try {
+    if (!fs.existsSync(filePath)) return false;
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < 4096) return false;
+    const header = Buffer.alloc(2);
+    const fd = fs.openSync(filePath, 'r');
+    try {
+      const bytesRead = fs.readSync(fd, header, 0, 2, 0);
+      if (bytesRead < 2) return false;
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (String(fileName || '').toLowerCase().endsWith('.zip')) {
+      return header[0] === 0x50 && header[1] === 0x4b; // 'P', 'K'
+    }
+    return header[0] === 0x4d && header[1] === 0x5a; // 'M', 'Z'
+  } catch {
+    return false;
+  }
+}
+
+function collectDesktopCandidateUrls(options) {
+  const unique = new Set();
+  if (Array.isArray(options?.urls)) {
+    for (const item of options.urls) {
+      const trimmed = typeof item === 'string' ? item.trim() : '';
+      if (/^https?:\/\//i.test(trimmed)) {
+        unique.add(trimmed);
+      }
+    }
+  }
+  const single = typeof options?.url === 'string' ? options.url.trim() : '';
+  if (/^https?:\/\//i.test(single)) {
+    unique.add(single);
+  }
+  return Array.from(unique);
+}
+
+function emitDesktopUpdateProgress(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('updater:download-progress', payload);
+  }
+}
+
+async function downloadDesktopPackageFromUrl(
+  sourceUrl,
+  partFile,
+  expectedSha256,
+  attempt,
+  totalAttempts
+) {
+  if (fs.existsSync(partFile)) {
+    fs.unlinkSync(partFile);
+  }
+  emitDesktopUpdateProgress({
+    progress: 0,
+    downloadedBytes: 0,
+    totalBytes: -1,
+    sourceUrl,
+    attempt,
+    totalAttempts,
+    stage: 'connecting',
+  });
+
+  const controller = new AbortController();
+  desktopUpdateAbortController = controller;
+  let idleTimedOut = false;
+  let idleTimer = null;
+  const resetIdleTimer = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      idleTimedOut = true;
+      try {
+        controller.abort();
+      } catch {}
+    }, 20000);
+  };
+  resetIdleTimer();
+
+  let writeStream = null;
+  try {
+    const resp = await net.fetch(sourceUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36 SakiWorktable/2.2',
+        Accept: 'application/octet-stream, */*',
+      },
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+
+    const totalHeader = resp.headers.get('content-length');
+    const total = totalHeader ? Number.parseInt(totalHeader, 10) : -1;
+    const totalBytes = Number.isFinite(total) && total > 0 ? total : -1;
+
+    let downloaded = 0;
+    let lastPct = -1;
+    let lastEmit = 0;
+    const hash = expectedSha256 ? crypto.createHash('sha256') : null;
+
+    writeStream = fs.createWriteStream(partFile);
+    emitDesktopUpdateProgress({
+      progress: 0,
+      downloadedBytes: 0,
+      totalBytes,
+      sourceUrl,
+      attempt,
+      totalAttempts,
+      stage: 'downloading',
+    });
+
+    const writeChunk = (buf) =>
+      new Promise((resolve, reject) => {
+        const ok = writeStream.write(buf, (err) => {
+          if (err) reject(err);
+        });
+        if (ok) {
+          resolve();
+        } else {
+          writeStream.once('drain', resolve);
+        }
+      });
+
+    if (resp.body && typeof resp.body.getReader === 'function') {
+      const reader = resp.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        resetIdleTimer();
+        if (desktopUpdateCancelled) {
+          throw new Error('Cancelled');
+        }
+        if (!value || value.length === 0) continue;
+        const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+        await writeChunk(buf);
+        if (hash) hash.update(buf);
+        downloaded += buf.length;
+        const now = Date.now();
+        const pct = totalBytes > 0 ? Math.min(99, Math.floor((downloaded * 100) / totalBytes)) : -1;
+        if (pct !== lastPct || now - lastEmit >= 250) {
+          lastPct = pct;
+          lastEmit = now;
+          emitDesktopUpdateProgress({
+            progress: pct,
+            downloadedBytes: downloaded,
+            totalBytes,
+            sourceUrl,
+            attempt,
+            totalAttempts,
+            stage: 'downloading',
+          });
+        }
+      }
+    } else {
+      const arrBuf = await resp.arrayBuffer();
+      resetIdleTimer();
+      if (desktopUpdateCancelled) {
+        throw new Error('Cancelled');
+      }
+      const buf = Buffer.from(arrBuf);
+      await writeChunk(buf);
+      if (hash) hash.update(buf);
+      downloaded = buf.length;
+    }
+
+    await new Promise((resolve, reject) => {
+      writeStream.once('error', reject);
+      writeStream.end(resolve);
+    });
+    writeStream = null;
+
+    if (!isValidDesktopPackage(partFile, path.basename(partFile, '.part'))) {
+      throw new Error('返回内容不是有效的 Windows 安装包');
+    }
+
+    if (hash && expectedSha256) {
+      emitDesktopUpdateProgress({
+        progress: 99,
+        downloadedBytes: downloaded,
+        totalBytes: totalBytes > 0 ? totalBytes : downloaded,
+        sourceUrl,
+        attempt,
+        totalAttempts,
+        stage: 'verifying',
+      });
+      const actualSha256 = hash.digest('hex').toLowerCase();
+      if (actualSha256 !== expectedSha256) {
+        throw new Error('SHA-256 校验未通过');
+      }
+    }
+
+    emitDesktopUpdateProgress({
+      progress: 100,
+      downloadedBytes: downloaded,
+      totalBytes: totalBytes > 0 ? totalBytes : downloaded,
+      sourceUrl,
+      attempt,
+      totalAttempts,
+      stage: 'downloading',
+    });
+
+    return sourceUrl;
+  } catch (err) {
+    if (writeStream) {
+      try {
+        writeStream.destroy();
+      } catch {}
+    }
+    if (idleTimedOut) {
+      throw new Error('下载连接超时');
+    }
+    throw err;
+  } finally {
+    if (idleTimer) clearTimeout(idleTimer);
+    if (desktopUpdateAbortController === controller) {
+      desktopUpdateAbortController = null;
+    }
+  }
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();

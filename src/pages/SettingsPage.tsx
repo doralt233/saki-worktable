@@ -1,4 +1,3 @@
-import { version } from '../../package.json';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
@@ -1173,7 +1172,6 @@ export const SettingsPage: React.FC = () => {
 
       {/* Cross-device Client Downloads */}
       <ClientDownloadSection />
-      <p className="text-xs text-slate-500 dark:text-slate-400">小祥工作表 V{version.replace(/\.0$/, '')}</p>
 
       {/* Backup & Sync */}
       <div className="glass-panel rounded-[28px] p-5 space-y-3">

@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarOff, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarOff, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import type { Course, CourseSchedule } from '@/types/models';
 import { COURSE_COLOR_PALETTE } from '@/data/sampleData';
 import { GlassDialog } from '@/components/GlassDialog';
 import { useApp } from '@/context/AppContext';
+import {
+  findSimilarCourses,
+  type CourseMatchCandidate,
+} from '@/utils/duplicateDetection';
 import { parseWeekExpression } from '@/utils/scheduleParser';
 import {
   formatSlotLabel,
+  formatSlotRangeLabel,
   formatWeeksSummary,
 } from '@/utils/scheduleResolver';
 
@@ -30,6 +35,13 @@ interface DraftSchedule {
   weekExpr: string;
   customStartTime: string;
   customEndTime: string;
+}
+
+interface PendingCourseDuplicateConfirm {
+  coursePayload: Omit<Course, 'id'>;
+  formattedSchedules: Array<Omit<CourseSchedule, 'id' | 'courseId'> & { id?: string }>;
+  candidates: CourseMatchCandidate[];
+  selectedCourseId: string;
 }
 
 const WEEKDAY_NAMES = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -58,6 +70,8 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   const [notes, setNotes] = useState('');
   const [confirmDeleteCourse, setConfirmDeleteCourse] = useState(false);
   const [draftSchedules, setDraftSchedules] = useState<DraftSchedule[]>([]);
+  const [duplicateConfirm, setDuplicateConfirm] =
+    useState<PendingCourseDuplicateConfirm | null>(null);
 
   // Single-week override fields
   const [ovDay, setOvDay] = useState(1);
@@ -78,6 +92,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setConfirmDeleteCourse(false);
+    setDuplicateConfirm(null);
     setMode(focusScheduleId ? 'single_week' : 'global');
 
     if (editingCourse) {
@@ -178,14 +193,40 @@ export const CourseModal: React.FC<CourseModalProps> = ({
       };
     });
 
+    const coursePayload: Omit<Course, 'id'> = {
+      name: name.trim(),
+      teacher: teacher.trim() || '自主/未知',
+      color,
+      notes: notes.trim() || undefined,
+      source: editingCourse?.source ?? 'custom',
+    };
+
+    if (!editingCourse) {
+      const candidates = findSimilarCourses(
+        {
+          name: coursePayload.name,
+          teacher: coursePayload.teacher,
+          schedules: formatted,
+        },
+        state.courses,
+        state.schedules,
+        { timeSlots: availableSlots }
+      );
+      if (candidates.length > 0) {
+        setDuplicateConfirm({
+          coursePayload,
+          formattedSchedules: formatted,
+          candidates,
+          selectedCourseId: candidates[0].course.id,
+        });
+        return;
+      }
+    }
+
     saveCourseWithSchedules(
       {
         id: editingCourse?.id,
-        name: name.trim(),
-        teacher: teacher.trim() || '自主/未知',
-        color,
-        notes: notes.trim() || undefined,
-        source: editingCourse?.source ?? 'custom',
+        ...coursePayload,
       },
       formatted
     );
@@ -244,7 +285,147 @@ export const CourseModal: React.FC<CourseModalProps> = ({
         </div>
       )}
 
-      {mode === 'single_week' && targetSchedule ? (
+      {duplicateConfirm ? (
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1 space-y-1 text-xs leading-relaxed">
+              <div className="font-semibold text-sm text-slate-900 dark:text-slate-100">
+                检测到 {duplicateConfirm.candidates.length} 门大致相同的已有课程
+              </div>
+              <p className="text-slate-700 dark:text-slate-300">
+                即将添加「{duplicateConfirm.coursePayload.name}」（教师：
+                {duplicateConfirm.coursePayload.teacher}，共{' '}
+                {duplicateConfirm.formattedSchedules.length} 个时段）。你可以直接替换已有课程以完成更新，或保留两者作为新课程添加。
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              选择要替换的已有课程：
+            </div>
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {duplicateConfirm.candidates.map((item) => {
+                const selected = duplicateConfirm.selectedCourseId === item.course.id;
+                const scheduleSummary = item.schedules
+                  .slice(0, 2)
+                  .map(
+                    (s) =>
+                      `${WEEKDAY_NAMES[s.dayOfWeek] || `周${s.dayOfWeek}`} ${formatSlotRangeLabel(
+                        availableSlots,
+                        s.startSlot,
+                        s.endSlot
+                      )} · ${s.location}`
+                  )
+                  .join('；');
+                const extraCount =
+                  item.schedules.length > 2
+                    ? ` 等共 ${item.schedules.length} 个时段`
+                    : '';
+                return (
+                  <label
+                    key={item.course.id}
+                    className={`block p-3 rounded-2xl border cursor-pointer transition-all ${
+                      selected
+                        ? 'bg-blue-500/12 border-blue-500/50 ring-1 ring-blue-500/30'
+                        : 'bg-white/45 dark:bg-white/5 border-slate-900/10 dark:border-white/10 hover:bg-white/65 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="radio"
+                        name="duplicate-course-choice"
+                        checked={selected}
+                        onChange={() =>
+                          setDuplicateConfirm((prev) =>
+                            prev ? { ...prev, selectedCourseId: item.course.id } : prev
+                          )
+                        }
+                        className="mt-1 text-blue-500 focus:ring-blue-500"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {item.course.name}
+                          </span>
+                          {item.course.isSample && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                              示例课程
+                            </span>
+                          )}
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            教师：{item.course.teacher}
+                          </span>
+                        </div>
+                        {scheduleSummary && (
+                          <div className="text-xs text-slate-600 dark:text-slate-300">
+                            {scheduleSummary}
+                            {extraCount}
+                          </div>
+                        )}
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {item.reasons.map((reason) => (
+                            <span
+                              key={reason}
+                              className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/12 text-blue-700 dark:text-blue-300"
+                            >
+                              {reason}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setDuplicateConfirm(null)}
+              className="px-4 py-2 rounded-2xl text-xs font-medium bg-slate-900/5 dark:bg-white/10"
+            >
+              返回修改
+            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  saveCourseWithSchedules(
+                    duplicateConfirm.coursePayload,
+                    duplicateConfirm.formattedSchedules
+                  );
+                  setDuplicateConfirm(null);
+                  onClose();
+                }}
+                className="px-4 py-2 rounded-2xl text-xs font-semibold glass-pill text-slate-800 dark:text-slate-100"
+              >
+                保留两者（新增）
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  saveCourseWithSchedules(
+                    {
+                      ...duplicateConfirm.coursePayload,
+                      id: duplicateConfirm.selectedCourseId,
+                    },
+                    duplicateConfirm.formattedSchedules
+                  );
+                  setDuplicateConfirm(null);
+                  onClose();
+                }}
+                className="px-4 py-2 rounded-2xl text-xs font-semibold bg-blue-500 text-white shadow-md shadow-blue-500/25"
+              >
+                替换已有课程
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : mode === 'single_week' && targetSchedule ? (
         <form onSubmit={handleSaveSingleWeek} className="space-y-4">
           <div className="p-3 rounded-2xl bg-blue-500/10 text-xs text-blue-700 dark:text-blue-300">
             此操作仅影响<strong>第 {activeWeek} 周</strong>，不会破坏其他周的原始课表结构。

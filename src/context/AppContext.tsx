@@ -657,11 +657,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         courseId,
       }));
 
+      const wasExisting = stateRef.current.courses.some((c) => c.id === courseId);
       setState((prev) => {
         const exists = prev.courses.some((c) => c.id === courseId);
         const nextCourses = exists
           ? prev.courses.map((c) => (c.id === courseId ? savedCourse : c))
           : [...prev.courses, savedCourse];
+
+        const previousCourseScheduleIds = new Set(
+          prev.schedules
+            .filter((s) => s.courseId === courseId)
+            .map((s) => s.id)
+        );
+        const survivingScheduleIds = new Set(savedSchedules.map((s) => s.id));
+        const nextOverrides = exists
+          ? prev.overrides.filter(
+              (o) =>
+                !previousCourseScheduleIds.has(o.scheduleId) ||
+                survivingScheduleIds.has(o.scheduleId)
+            )
+          : prev.overrides;
 
         const filteredSchedules = prev.schedules.filter(
           (s) => s.courseId !== courseId
@@ -670,11 +685,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           ...prev,
           courses: nextCourses,
           schedules: [...filteredSchedules, ...savedSchedules],
+          overrides: nextOverrides,
         });
         const { achievements } = evaluateAchievements(draft);
         return { ...draft, achievements };
       });
-      showToast({ message: `已保存课程「${savedCourse.name}」` });
+      showToast({
+        message: wasExisting
+          ? `已替换更新课程「${savedCourse.name}」`
+          : `已保存课程「${savedCourse.name}」`,
+      });
     },
     [showToast]
   );
@@ -989,6 +1009,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     ) => {
       const id = examInput.id || `ex-${Date.now().toString(36)}`;
       const saved: ExamItem = { ...examInput, id, isSample: false };
+      const wasExisting = stateRef.current.exams.some((e) => e.id === id);
       setState((prev) => {
         const exists = prev.exams.some((e) => e.id === id);
         const nextExams = exists
@@ -1028,7 +1049,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         const { achievements } = evaluateAchievements(draft);
         return { ...draft, achievements };
       });
-      showToast({ message: `已保存考试「${saved.title}」` });
+      showToast({
+        message: wasExisting
+          ? `已更新考试「${saved.title}」`
+          : `已保存考试「${saved.title}」`,
+      });
     },
     [showToast]
   );

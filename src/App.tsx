@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { AppProvider, useApp } from '@/context/AppContext';
+import { UpdateProvider } from '@/context/UpdateContext';
 import { Layout } from '@/components/Layout';
 import { NotificationCenter } from '@/components/NotificationCenter';
 import { TodayPage } from '@/pages/TodayPage';
@@ -36,14 +37,16 @@ const AppShell: React.FC = () => {
   }, [isDark]);
 
   return (
-    <Layout>
-      {activeTab === 'today' && <TodayPage />}
-      {activeTab === 'timetable' && <TimetablePage />}
-      {activeTab === 'memo' && <MemoPage />}
-      {activeTab === 'stats' && <StatsPage />}
-      {activeTab === 'settings' && <SettingsPage />}
-      <NotificationCenter />
-    </Layout>
+    <UpdateProvider>
+      <Layout>
+        {activeTab === 'today' && <TodayPage />}
+        {activeTab === 'timetable' && <TimetablePage />}
+        {activeTab === 'memo' && <MemoPage />}
+        {activeTab === 'stats' && <StatsPage />}
+        {activeTab === 'settings' && <SettingsPage />}
+        <NotificationCenter />
+      </Layout>
+    </UpdateProvider>
   );
 };
 

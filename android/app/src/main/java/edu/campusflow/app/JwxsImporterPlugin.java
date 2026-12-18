@@ -705,8 +705,12 @@ public class JwxsImporterPlugin extends Plugin {
 
     @PluginMethod
     public void openDownload(PluginCall call) {
-        Uri url = Uri.parse(call.getString("url", ""));
-        if (!"https".equals(url.getScheme()) || !"github.com".equals(url.getHost())) {
+        Uri url = Uri.parse(call.getString("url", "").trim());
+        String scheme = url.getScheme();
+        String host = url.getHost();
+        if ((!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))
+            || host == null
+            || host.trim().isEmpty()) {
             call.reject("无效的下载链接");
             return;
         }

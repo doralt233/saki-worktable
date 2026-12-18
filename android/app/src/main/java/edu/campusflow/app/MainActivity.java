@@ -47,6 +47,7 @@ public class MainActivity extends BridgeActivity {
         SplashScreen.installSplashScreen(this);
         registerPlugin(JwxsImporterPlugin.class);
         registerPlugin(ReminderPlugin.class);
+        registerPlugin(AppUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
         createReminderNotificationChannel();
 

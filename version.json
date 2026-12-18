@@ -1,0 +1,27 @@
+{
+  "version": "v2.2",
+  "name": "小祥工作表 V2.2（课程/考试防重替换与内置更新器）",
+  "publishedAt": "2026-12-18T11:05:00Z",
+  "htmlUrl": "https://github.com/doralt233/saki-worktable/releases/tag/v2.2",
+  "apkUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.2/SakiWorktable-V2.2.apk",
+  "apkMirrors": [
+    "https://gh-proxy.org/",
+    "https://edgeone.gh-proxy.org/",
+    "https://ghproxy.vip/",
+    "https://wget.la/"
+  ],
+  "apkSha256": "d77d881e18134025a587d45e2ace27e4acd89bfe9936ee47ce92d0fde7212541",
+  "apkName": "SakiWorktable-V2.2.apk",
+  "apkSizeBytes": 25411326,
+  "winUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.2/SakiWorktable-Setup-V2.2.exe",
+  "winMirrors": [
+    "https://gh-proxy.org/",
+    "https://edgeone.gh-proxy.org/",
+    "https://ghproxy.vip/",
+    "https://wget.la/"
+  ],
+  "winSha256": "5c49fc44113a16321c11298b798ec3108ad4cc863266e08b9e3d7b9dce6bacb4",
+  "winName": "SakiWorktable-Setup-V2.2.exe",
+  "winSizeBytes": 90021703,
+  "body": "1. 新增课程与考试相似重复检测：添加课程/考试或从教务识别导入考试时，自动比对已有日程，检测到大致相同的记录时询问「直接替换更新」或「保留两者（新增）」，避免重复添加。\n2. 新增双端检查更新与多镜像应用内下载安装：采用无 API 限流静态 version.json 多源检测（fastly.jsdelivr -> gh-proxy -> EdgeOne -> cdn.jsdelivr -> raw 兜底），支持跳过此版本、自动多镜像切换、包体魔数与 SHA-256 完整性校验，校验通过后直接拉起安装。"
+}
