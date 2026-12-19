@@ -120,6 +120,8 @@ export function useLan(
       if (bridge) {
         const host = await hostSession(code, store, (text) => {
           if (closed) return;
+          // The host session now accepts only this phone. Hide the pairing secret.
+          setSession(current => current?.code ? {...current,code:''} : current);
           report(text);
           window.clearTimeout(timer);
           timer = window.setTimeout(() => report('等待手机回应或确认…'), 10000);

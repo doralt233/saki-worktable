@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { syncModes, type SyncMode } from '@/services/lanData';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PairingQR, ScanPairing } from './LanPairing';
 import { Wifi } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { getRuntimeEnv } from '@/services/nativeBridge';
@@ -35,7 +36,7 @@ export function LanPanel() {
       </h2>
       <p>
         两端连接同一个 Wi-Fi
-        或热点。电脑开启后，在手机填写完整地址（含冒号后的数字）和配对码。仅与自己的设备配对。
+        或热点。电脑开启后，在手机扫码配对，也可手动填写地址和配对码。仅与自己的设备配对。
       </p>
       <p
         className="font-semibold text-blue-600 dark:text-blue-300"
@@ -88,14 +89,7 @@ export function LanPanel() {
       {lan.session ? (
         <>
           <p>电脑地址　{lan.session.ip}</p>
-          {bridge && (
-            <div>
-              本次配对码{' '}
-              <strong className="select-all font-mono break-all text-base">
-                {lan.session.code.match(/.{4}/g)?.join(' ')}
-              </strong>
-            </div>
-          )}
+          {bridge && lan.session.code && <PairingQR {...lan.session} />}
           <div className="flex flex-wrap gap-2">
             {lan.paused && (
               <button className={button} onClick={() => lan.resume()}>
@@ -142,33 +136,41 @@ export function LanPanel() {
           </button>
         </div>
       ) : (
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void lan.start(ip.trim(), code);
-          }}
-        >
-          <input
-            className={field}
-            aria-label="电脑地址"
-            placeholder="电脑地址，例如 192.168.1.8:50120"
-            value={ip}
-            onChange={(e) => setIp(e.target.value)}
-          />
-          <input
-            className={field}
-            aria-label="配对码"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="20 位配对码，空格可省略"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-          <button className={button} disabled={lan.busy}>
-            配对并核对数据
-          </button>
-        </form>
+        <div className="space-y-3">
+          <ScanPairing busy={lan.busy} connect={lan.start} />
+          <details>
+            <summary className="cursor-pointer py-2 font-semibold">
+              手动输入地址和配对码
+            </summary>
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void lan.start(ip.trim(), code);
+              }}
+            >
+              <input
+                className={field}
+                aria-label="电脑地址"
+                placeholder="电脑地址，例如 192.168.1.8:50120"
+                value={ip}
+                onChange={(e) => setIp(e.target.value)}
+              />
+              <input
+                className={field}
+                aria-label="配对码"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="20 位配对码，空格可省略"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+              <button className={button} disabled={lan.busy}>
+                配对并核对数据
+              </button>
+            </form>
+          </details>
+        </div>
       )}
       {!bridge && (
         <label className="flex items-center gap-2">
