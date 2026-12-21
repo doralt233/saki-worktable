@@ -309,25 +309,29 @@ select {
   }
 }
 
-/* Deferred off-screen rendering and layout containment (Modern Web Guidance) */
-.cv-section {
-  content-visibility: auto;
-  contain-intrinsic-size: auto none auto 360px;
-}
-
-.cv-section-lg {
-  content-visibility: auto;
-  contain-intrinsic-size: auto none auto 620px;
-}
-
+/* Layout & style containment without dynamic height jumps during scroll */
+.cv-section,
+.cv-section-lg,
 .cv-item {
   contain: layout style;
 }
 
-@supports not (content-visibility: auto) {
-  .cv-section,
-  .cv-section-lg {
-    contain: layout style paint;
+/* Scroll-safe range input: allow vertical page pan freely and disable accidental track tap-to-seek on touch */
+.safe-range-input {
+  touch-action: pan-y;
+}
+
+@media (pointer: coarse) {
+  .safe-range-input {
+    pointer-events: none;
+  }
+
+  .safe-range-input::-webkit-slider-thumb {
+    pointer-events: auto;
+  }
+
+  .safe-range-input::-moz-range-thumb {
+    pointer-events: auto;
   }
 }
 

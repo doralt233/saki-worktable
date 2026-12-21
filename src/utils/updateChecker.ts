@@ -13,7 +13,7 @@ export function formatDisplayVersion(raw: string): string {
   return normalized.replace(/^(v\d+\.\d+)\.0$/, '$1');
 }
 
-export const APP_VERSION = formatDisplayVersion(PACKAGE_VERSION) || 'v2.5.1';
+export const APP_VERSION = formatDisplayVersion(PACKAGE_VERSION) || 'v2.5.2';
 export const GITHUB_REPO = 'doralt233/saki-worktable';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/version.json`;

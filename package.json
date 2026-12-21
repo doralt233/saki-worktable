@@ -1,6 +1,6 @@
 {
   "name": "campus-flow",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "private": true,
   "description": "CampusFlow - University timetable & smart priority memo app with JWXS web importer",
   "main": "electron/main.cjs",
@@ -91,7 +91,7 @@
       "installerIcon": "electron/app-icon.ico",
       "uninstallerIcon": "electron/app-icon.ico",
       "installerHeaderIcon": "electron/app-icon.ico",
-      "artifactName": "小祥工作表-Setup-V2.5.1.exe"
+      "artifactName": "小祥工作表-Setup-V2.5.2.exe"
     },
     "linux": {
       "target": [

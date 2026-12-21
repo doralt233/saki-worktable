@@ -29,6 +29,7 @@ import {
 import { useApp } from '@/context/AppContext';
 import { ClientDownloadSection } from '@/components/ClientDownloadSection';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { SafeRangeSlider } from '@/components/SafeRangeSlider';
 import {
   AI_PROVIDER_PRESETS,
   buildCustomColorToken,
@@ -102,6 +103,8 @@ export const SettingsPage: React.FC = () => {
   );
   const [fontImporting, setFontImporting] = useState(false);
   const [fontError, setFontError] = useState('');
+  const [previewFontScalePct, setPreviewFontScalePct] = useState<number | null>(null);
+  const [previewRowScale, setPreviewRowScale] = useState<number | null>(null);
   const [newCardColorHex, setNewCardColorHex] = useState('#0EA5E9');
   const [newCardColorName, setNewCardColorName] = useState('');
   const [backupError, setBackupError] = useState('');
@@ -428,7 +431,11 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
             <span className="self-start sm:self-center px-2.5 py-1 rounded-full text-xs font-bold bg-blue-500/12 text-blue-700 dark:text-blue-300 tabular-nums">
-              {Math.round(normalizeTimetableRowScale(state.settings.timetableRowScale) * 100)}%
+              {Math.round(
+                normalizeTimetableRowScale(
+                  previewRowScale ?? state.settings.timetableRowScale
+                ) * 100
+              )}%
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -460,19 +467,21 @@ export const SettingsPage: React.FC = () => {
               );
             })}
           </div>
-          <input
-            type="range"
+          <SafeRangeSlider
             min={0.9}
             max={2.2}
             step={0.05}
             value={normalizeTimetableRowScale(state.settings.timetableRowScale)}
-            onChange={(e) =>
+            onPreviewChange={setPreviewRowScale}
+            onChange={(next) =>
               updateSettings({
-                timetableRowScale: normalizeTimetableRowScale(Number(e.target.value)),
+                timetableRowScale: normalizeTimetableRowScale(next),
               })
             }
-            aria-label="周课表行高缩放比例"
-            className="w-full accent-blue-500"
+            ariaLabel="周课表行高缩放比例"
+            decreaseLabel="降低课表行高"
+            increaseLabel="增加课表行高"
+            commitTouchOnRelease
           />
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-900/5 dark:border-white/5">
@@ -1306,21 +1315,25 @@ export const SettingsPage: React.FC = () => {
               全局字号比例
             </label>
             <span className="text-sm font-bold text-blue-600 dark:text-blue-400 tabular-nums">
-              {Math.round(typography.fontScale * 100)}%
+              {previewFontScalePct ?? Math.round(typography.fontScale * 100)}%
             </span>
           </div>
-          <input
+          <SafeRangeSlider
             id="font-scale-range"
-            type="range"
             min={85}
             max={135}
             step={5}
             value={Math.round(typography.fontScale * 100)}
-            onChange={(e) =>
-              updateTypography({ fontScale: Number(e.target.value) / 100 })
-            }
-            className="w-full cursor-pointer"
+            onPreviewChange={setPreviewFontScalePct}
+            onChange={(nextPct) => updateTypography({ fontScale: nextPct / 100 })}
+            ariaLabel="全局字号比例"
+            decreaseLabel="缩小字号"
+            increaseLabel="放大字号"
+            commitTouchOnRelease
           />
+          <p className="md:hidden text-[11px] text-slate-500 dark:text-slate-400">
+            点 ± 按钮、下方档位或水平拖动圆点调节，上下滑屏不会误触
+          </p>
           <div className="flex flex-wrap gap-2">
             {FONT_SCALE_PRESETS.map((preset) => {
               const active =
@@ -1331,7 +1344,7 @@ export const SettingsPage: React.FC = () => {
                   key={preset.label}
                   type="button"
                   onClick={() => updateTypography({ fontScale: preset.value })}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
                     active
                       ? 'bg-blue-500 text-white border-blue-500 shadow-sm'
                       : 'glass-pill text-slate-700 dark:text-slate-200 border-transparent'

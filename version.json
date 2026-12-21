@@ -1,27 +1,27 @@
 {
-  "version": "v2.5.1",
-  "name": "小祥工作表 V2.5.1（滚动流畅度专项优化）",
-  "publishedAt": "2026-12-21T06:27:00Z",
-  "htmlUrl": "https://github.com/doralt233/saki-worktable/releases/tag/v2.5.1",
-  "apkUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.5.1/SakiWorktable-V2.5.1.apk",
+  "version": "v2.5.2",
+  "name": "小祥工作表 V2.5.2（设置页进度条稳定与滑块防误触）",
+  "publishedAt": "2026-12-21T07:06:00Z",
+  "htmlUrl": "https://github.com/doralt233/saki-worktable/releases/tag/v2.5.2",
+  "apkUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.5.2/SakiWorktable-V2.5.2.apk",
   "apkMirrors": [
     "https://gh-proxy.org/",
     "https://edgeone.gh-proxy.org/",
     "https://ghproxy.vip/",
     "https://wget.la/"
   ],
-  "apkSha256": "3467f450e5512aecc70a4337a4c1675082c341b65189b7404ec5ebc5735bdf91",
-  "apkName": "SakiWorktable-V2.5.1.apk",
-  "apkSizeBytes": 25499410,
-  "winUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.5.1/SakiWorktable-Setup-V2.5.1.exe",
+  "apkSha256": "dec739ff38ce0084934235d3c5ddf5adf227bf01a4a4f3a7dcec4ce867c2f05d",
+  "apkName": "SakiWorktable-V2.5.2.apk",
+  "apkSizeBytes": 25500573,
+  "winUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.5.2/SakiWorktable-Setup-V2.5.2.exe",
   "winMirrors": [
     "https://gh-proxy.org/",
     "https://edgeone.gh-proxy.org/",
     "https://ghproxy.vip/",
     "https://wget.la/"
   ],
-  "winSha256": "ca2073bb1ebaeefac85ac2f8289b394d8420f5f5dbadfb9b3de5834a10c397e1",
-  "winName": "SakiWorktable-Setup-V2.5.1.exe",
-  "winSizeBytes": 90099804,
-  "body": "1. 消除嵌套毛玻璃过绘与移动端实时模糊瓶颈：取消卡片/胶囊嵌套在面板内的重复 backdrop-filter，桌面端将模糊半径减半并固定背景渐变合成层；移动端/触屏改用高透亮半透明磨砂层，显著消除设置页与今日页上下滑动掉帧。\n2. 优化根滚动容器与屏幕下方大区块延迟渲染：移除冗余嵌套滚动和 overflow-x: hidden 拦截，为设置页与成就页屏幕下方区块启用 content-visibility: auto 与布局隔离。\n3. 消除无谓组件重渲染：移除设置页 Android 端每 15 秒无条件整页刷新，缓存色板与待办计算，将 TaskCard 记忆化并独立《春日影》移动端悬浮停止条订阅，输入或演奏时不再连带重绘整页。"
+  "winSha256": "0220b29e6d2213d9e3bb27572dc029b77a1bc170382b34133688b6d86a96ae88",
+  "winName": "SakiWorktable-Setup-V2.5.2.exe",
+  "winSizeBytes": 90102224,
+  "body": "1. 彻底消除设置页右侧滚动条跳动：将设置页与成就页的动态占位渲染改为稳定布局/样式隔离，进入页面即锁定真实总高度，上下滑动时进度条全程平稳不跳动。\n2. 字号比例与课表行高滑块防误触升级：移动端禁用轨道随手点跳（仅圆点响应明确水平拖拽并在松手时生效，垂直滑屏自动放行），同时在滑块两侧新增 ± 步进微调按钮，滑动设置页不再误改字体大小。"
 }
