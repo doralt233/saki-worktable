@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   LayoutGrid,
   ListOrdered,
@@ -62,6 +62,11 @@ export const MemoPage: React.FC = () => {
       return true;
     });
   }, [state.tasks, state.settings.memoSort, statusFilter, courseFilter, searchQuery]);
+
+  const handleEditTask = useCallback((task: TaskItem) => {
+    setEditingTask(task);
+    setModalOpen(true);
+  }, []);
 
   const moveTaskToQuadrant = (task: TaskItem, target: QuadrantId) => {
     const patch: Partial<TaskItem> = {};
@@ -197,7 +202,7 @@ export const MemoPage: React.FC = () => {
 
       {/* Content */}
       {viewMode === 'list' ? (
-        <div className="glass-panel rounded-[28px] p-4 sm:p-5 space-y-2.5">
+        <div className="glass-panel cv-item rounded-[28px] p-4 sm:p-5 space-y-2.5">
           {evaluated.length === 0 ? (
             <div className="py-14 text-center text-sm text-slate-500">
               当前筛选条件下没有任务，点击右上角「新建备忘」开始规划吧
@@ -212,10 +217,7 @@ export const MemoPage: React.FC = () => {
                     ? courseMap.get(item.task.courseId)
                     : undefined
                 }
-                onEdit={(task) => {
-                  setEditingTask(task);
-                  setModalOpen(true);
-                }}
+                onEdit={handleEditTask}
               />
             ))
           )}
@@ -235,7 +237,7 @@ export const MemoPage: React.FC = () => {
                   const found = state.tasks.find((t) => t.id === droppedId);
                   if (found) moveTaskToQuadrant(found, qid);
                 }}
-                className="glass-panel rounded-[26px] p-4 flex flex-col min-h-[260px]"
+                className="glass-panel cv-item rounded-[26px] p-4 flex flex-col min-h-[260px]"
               >
                 <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-slate-900/5 dark:border-white/10">
                   <div>
@@ -277,10 +279,7 @@ export const MemoPage: React.FC = () => {
                               ? courseMap.get(item.task.courseId)
                               : undefined
                           }
-                          onEdit={(task) => {
-                            setEditingTask(task);
-                            setModalOpen(true);
-                          }}
+                          onEdit={handleEditTask}
                         />
                       </div>
                     ))

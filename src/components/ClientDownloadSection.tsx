@@ -12,7 +12,7 @@ export function ClientDownloadSection() {
     useAppUpdater();
 
   return (
-    <section className="glass-panel rounded-[28px] p-5 space-y-3">
+    <section className="glass-panel cv-section rounded-[28px] p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Download className="w-5 h-5 text-emerald-600 dark:text-emerald-300" />

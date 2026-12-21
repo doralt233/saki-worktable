@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Award,
   CalendarDays,
@@ -13,7 +13,29 @@ import {
 import { useApp, type NavTab } from '@/context/AppContext';
 import { calculateStreakDays } from '@/utils/celebration';
 import { MiniPianoBar } from '@/components/SakikoMotifs';
-import { stopHaruhikage, useHaruhikagePlayer } from '@/utils/haruhikagePlayer';
+import { stopHaruhikage, useHaruhikagePlaying } from '@/utils/haruhikagePlayer';
+
+const MobileHaruhikagePill: React.FC<{ activeTab: NavTab }> = ({ activeTab }) => {
+  const isHaruhikagePlaying = useHaruhikagePlaying();
+  if (!isHaruhikagePlaying || activeTab === 'stats') return null;
+  return (
+    <div className="md:hidden fixed right-3 bottom-[calc(5.1rem+env(safe-area-inset-bottom))] z-40">
+      <button
+        type="button"
+        onClick={stopHaruhikage}
+        aria-label="停止《春日影》演奏"
+        className="glass-panel mobile-bottom-nav rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 border border-sky-500/35 shadow-lg"
+      >
+        <Music className="w-3.5 h-3.5 animate-pulse" />
+        <span>春日影演奏中</span>
+        <span className="inline-flex items-center gap-0.5 ml-0.5 px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300">
+          <Square className="w-2.5 h-2.5 fill-current" />
+          停止
+        </span>
+      </button>
+    </div>
+  );
+};
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -39,9 +61,14 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     isDark,
     updateSettings,
   } = useApp();
-  const streak = calculateStreakDays(state.dailyStats);
-  const pendingCount = state.tasks.filter((t) => !t.completed).length;
-  const { isPlaying: isHaruhikagePlaying } = useHaruhikagePlayer();
+  const streak = useMemo(
+    () => calculateStreakDays(state.dailyStats),
+    [state.dailyStats]
+  );
+  const pendingCount = useMemo(
+    () => state.tasks.filter((t) => !t.completed).length,
+    [state.tasks]
+  );
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row relative">
@@ -151,7 +178,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 px-2 sm:px-3 pt-safe pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:p-5 md:pl-3 md:pb-6 overflow-y-auto touch-scroll">
+      <main className="flex-1 min-w-0 px-2 sm:px-3 pt-safe pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:p-5 md:pl-3 md:pb-6">
         {/* Mobile Compact Brand Header (hidden on Timetable tab to maximize single-screen grid space) */}
         {activeTab !== 'timetable' && (
           <div className="md:hidden glass-panel rounded-[22px] px-3.5 py-2.5 mb-3 flex items-center justify-between">
@@ -197,30 +224,14 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       </main>
 
       {/* Mobile Persistent Playback Indicator */}
-      {isHaruhikagePlaying && activeTab !== 'stats' && (
-        <div className="md:hidden fixed right-3 bottom-[calc(5.1rem+env(safe-area-inset-bottom))] z-40">
-          <button
-            type="button"
-            onClick={stopHaruhikage}
-            aria-label="停止《春日影》演奏"
-            className="glass-panel rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 border border-sky-500/35 shadow-lg"
-          >
-            <Music className="w-3.5 h-3.5 animate-pulse" />
-            <span>春日影演奏中</span>
-            <span className="inline-flex items-center gap-0.5 ml-0.5 px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300">
-              <Square className="w-2.5 h-2.5 fill-current" />
-              停止
-            </span>
-          </button>
-        </div>
-      )}
+      <MobileHaruhikagePill activeTab={activeTab} />
 
       {/* Mobile Floating Glass Bottom Tab Bar */}
       <nav
         aria-label="移动端底部导航"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-safe pointer-events-none"
       >
-        <div className="glass-panel rounded-[26px] px-2 py-1.5 flex items-center justify-around pointer-events-auto shadow-xl">
+        <div className="glass-panel mobile-bottom-nav rounded-[26px] px-2 py-1.5 flex items-center justify-around pointer-events-auto shadow-xl">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

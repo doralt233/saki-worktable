@@ -60,11 +60,23 @@ export function subscribeHaruhikage(listener: () => void): () => void {
   };
 }
 
+export function getHaruhikagePlaying(): boolean {
+  return isPlaying;
+}
+
 export function useHaruhikagePlayer(): HaruhikagePlaybackSnapshot {
   return useSyncExternalStore(
     subscribeHaruhikage,
     getHaruhikageSnapshot,
     getHaruhikageSnapshot
+  );
+}
+
+export function useHaruhikagePlaying(): boolean {
+  return useSyncExternalStore(
+    subscribeHaruhikage,
+    getHaruhikagePlaying,
+    getHaruhikagePlaying
   );
 }
 

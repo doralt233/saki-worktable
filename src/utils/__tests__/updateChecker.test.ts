@@ -27,7 +27,7 @@ describe('updateChecker', () => {
     expect(normalizeVersion('V2.2.1')).toBe('v2.2.1');
     expect(formatDisplayVersion('2.2.0')).toBe('v2.2');
     expect(formatDisplayVersion('2.2.1')).toBe('v2.2.1');
-    expect(APP_VERSION).toBe('v2.5');
+    expect(APP_VERSION).toBe('v2.5.1');
 
     expect(compareVersions('v1.10.0', 'v1.9.0')).toBe(1);
     expect(compareVersions('v2.2', 'v2.2.0')).toBe(0);

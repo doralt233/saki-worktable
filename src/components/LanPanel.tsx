@@ -29,7 +29,7 @@ export function LanPanel() {
   useEffect(refresh, [bridge]);
   if (getRuntimeEnv() === 'web') return null;
   return (
-    <section className="glass-panel rounded-[28px] p-5 space-y-3 text-sm">
+    <section className="glass-panel cv-section rounded-[28px] p-5 space-y-3 text-sm">
       <h2 className="flex items-center gap-2 text-base font-bold">
         <Wifi size={18} />
         局域网直连

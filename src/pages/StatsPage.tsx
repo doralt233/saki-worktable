@@ -174,7 +174,7 @@ export const StatsPage: React.FC = () => {
       </section>
 
       {/* Achievements */}
-      <section className="glass-panel rounded-[28px] p-5">
+      <section className="glass-panel cv-section rounded-[28px] p-5">
         <h2 className="text-base font-semibold mb-3.5">荣誉成就徽章</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {state.achievements.map((ach) => {
@@ -234,7 +234,7 @@ export const StatsPage: React.FC = () => {
       </section>
 
       {/* Completed Wall */}
-      <section className="glass-panel rounded-[28px] p-5">
+      <section className="glass-panel cv-section rounded-[28px] p-5">
         <h2 className="text-base font-semibold mb-3">已完成战绩墙</h2>
         {completedTasks.length === 0 ? (
           <div className="text-xs text-slate-400 py-8 text-center">

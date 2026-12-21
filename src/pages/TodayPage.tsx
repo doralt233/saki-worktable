@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -63,17 +63,30 @@ export const TodayPage: React.FC = () => {
 
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
+  const todayYmd = useMemo(() => formatYMD(now), [now]);
   const sortedTasks = useMemo(
     () => sortTasksByPriority(state.tasks, now, state.settings.todaySort),
     [state.tasks, now, state.settings.todaySort]
   );
-  const pendingTasks = sortedTasks.filter((t) => !t.task.completed);
-  const completedToday = state.tasks.filter(
-    (t) =>
-      t.completed &&
-      t.completedAt &&
-      formatYMD(new Date(t.completedAt)) === formatYMD(now)
-  ).length;
+  const pendingTasks = useMemo(
+    () => sortedTasks.filter((t) => !t.task.completed),
+    [sortedTasks]
+  );
+  const completedToday = useMemo(
+    () =>
+      state.tasks.filter(
+        (t) =>
+          t.completed &&
+          t.completedAt &&
+          formatYMD(new Date(t.completedAt)) === todayYmd
+      ).length,
+    [state.tasks, todayYmd]
+  );
+
+  const handleEditTask = useCallback((task: TaskItem) => {
+    setEditingTask(task);
+    setTaskModalOpen(true);
+  }, []);
 
   const upcomingExams = useMemo(() => {
     const todayYmd = formatYMD(now);
@@ -220,7 +233,7 @@ export const TodayPage: React.FC = () => {
       {/* Main 2-Column Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Today's Class Timeline */}
-        <section className="lg:col-span-5 glass-panel rounded-[28px] p-5 flex flex-col">
+        <section className="lg:col-span-5 glass-panel cv-item rounded-[28px] p-5 flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-bold flex items-center gap-2">
               <Clock className="w-4 h-4 text-blue-500" />
@@ -267,7 +280,7 @@ export const TodayPage: React.FC = () => {
                 return (
                   <div
                     key={session.scheduleId}
-                    className={`rounded-2xl p-3.5 border transition-all ${
+                    className={`rounded-2xl p-3.5 border transition-colors ${
                       isOngoing ? 'ring-2 ring-blue-500/60 shadow-md' : ''
                     } ${isPast ? 'opacity-60' : ''}`}
                     style={{
@@ -336,7 +349,7 @@ export const TodayPage: React.FC = () => {
         </section>
 
         {/* Right: Quick Add + Smart Priority Queue */}
-        <section className="lg:col-span-7 glass-panel rounded-[28px] p-4 sm:p-5 flex flex-col">
+        <section className="lg:col-span-7 glass-panel cv-item rounded-[28px] p-4 sm:p-5 flex flex-col">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-base font-bold">
               待办清单
@@ -454,10 +467,7 @@ export const TodayPage: React.FC = () => {
                       ? courseMap.get(item.task.courseId)
                       : undefined
                   }
-                  onEdit={(task) => {
-                    setEditingTask(task);
-                    setTaskModalOpen(true);
-                  }}
+                  onEdit={handleEditTask}
                 />
               ))
             )}

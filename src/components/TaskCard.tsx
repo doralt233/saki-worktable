@@ -47,7 +47,7 @@ const IMPORTANCE_BADGE: Record<
   },
 };
 
-export const TaskCard: React.FC<TaskCardProps> = ({
+const TaskCardInner: React.FC<TaskCardProps> = ({
   evaluated,
   sortMode = 'smart',
   course,
@@ -80,7 +80,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
   return (
     <div
-      className={`glass-card rounded-2xl p-3.5 transition-all ${
+      className={`glass-card cv-item rounded-2xl p-3.5 transition-opacity ${
         task.completed ? 'opacity-65' : ''
       }`}
     >
@@ -90,7 +90,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           type="button"
           onClick={handleToggle}
           aria-label={task.completed ? '取消完成任务' : '标记完成任务'}
-          className={`mt-0.5 w-6 h-6 min-w-[24px] rounded-full border-2 flex items-center justify-center transition-all ${
+          className={`mt-0.5 w-6 h-6 min-w-[24px] rounded-full border-2 flex items-center justify-center transition-colors ${
             justBounced ? 'animate-check-bounce' : ''
           } ${
             task.completed
@@ -295,3 +295,5 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     </div>
   );
 };
+
+export const TaskCard = React.memo(TaskCardInner);

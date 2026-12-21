@@ -1,5 +1,5 @@
 import { LanPanel } from '@/components/LanPanel';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Bot,
@@ -152,14 +152,20 @@ export const SettingsPage: React.FC = () => {
         .catch(() => {});
     } else if (env === 'capacitor-android') {
       const refresh = () => {
-        if (!document.hidden) void getAndroidReminderPermissionStatus().then(setAndroidPermStatus);
+        if (!document.hidden) {
+          void getAndroidReminderPermissionStatus().then((next) => {
+            setAndroidPermStatus((prev) =>
+              prev && next && JSON.stringify(prev) === JSON.stringify(next)
+                ? prev
+                : next
+            );
+          });
+        }
       };
       refresh();
       document.addEventListener('visibilitychange', refresh);
-      const timer = window.setInterval(refresh, 15000);
       return () => {
         document.removeEventListener('visibilitychange', refresh);
-        window.clearInterval(timer);
       };
     }
   }, [env]);
@@ -324,19 +330,41 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const totalCoursesCount = timetables.reduce(
-    (sum, tt) => sum + tt.courses.length,
-    0
+  const totalCoursesCount = useMemo(
+    () => timetables.reduce((sum, tt) => sum + tt.courses.length, 0),
+    [timetables]
   );
-  const totalExamsCount = timetables.reduce(
-    (sum, tt) => sum + tt.exams.length,
-    0
+  const totalExamsCount = useMemo(
+    () => timetables.reduce((sum, tt) => sum + tt.exams.length, 0),
+    [timetables]
   );
+
+  const cardColorModel = useMemo(() => {
+    const allCardColors = getAllCardColors(state.settings);
+    const customColors = normalizeCustomCardColors(
+      state.settings.customCardColors
+    );
+    const { examColorId, memoColorId } = resolveSpecialCardColors(state.settings);
+    const examToken = getExamColorToken(state.settings);
+    const memoToken = getMemoColorToken(state.settings);
+    return {
+      allCardColors,
+      customColors,
+      examColorId,
+      memoColorId,
+      examToken,
+      memoToken,
+    };
+  }, [
+    state.settings.customCardColors,
+    state.settings.examCardColor,
+    state.settings.memoCardColor,
+  ]);
 
   return (
     <div className="space-y-4 max-w-4xl">
       {/* Theme & Interaction */}
-      <div className="glass-panel rounded-[28px] p-5 space-y-5">
+      <div className="glass-panel cv-item rounded-[28px] p-5 space-y-5">
         <div>
           <h1 className="text-lg font-bold">外观与互动反馈</h1>
           <p className="text-[0.8125rem] text-slate-600 dark:text-slate-400">
@@ -374,7 +402,7 @@ export const SettingsPage: React.FC = () => {
                   key={opt.id}
                   type="button"
                   onClick={() => updateSettings({ theme: opt.id })}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
                     active
                       ? 'bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400'
                       : 'text-slate-600 dark:text-slate-300'
@@ -421,7 +449,7 @@ export const SettingsPage: React.FC = () => {
                   key={val}
                   type="button"
                   onClick={() => updateSettings({ timetableRowScale: val })}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
                     active
                       ? 'bg-blue-500 text-white shadow-sm'
                       : 'glass-pill text-slate-700 dark:text-slate-200'
@@ -471,13 +499,14 @@ export const SettingsPage: React.FC = () => {
 
         {/* Dedicated Exam & Memo Card Colors */}
         {(() => {
-          const allCardColors = getAllCardColors(state.settings);
-          const customColors = normalizeCustomCardColors(
-            state.settings.customCardColors
-          );
-          const { examColorId, memoColorId } = resolveSpecialCardColors(state.settings);
-          const examToken = getExamColorToken(state.settings);
-          const memoToken = getMemoColorToken(state.settings);
+          const {
+            allCardColors,
+            customColors,
+            examColorId,
+            memoColorId,
+            examToken,
+            memoToken,
+          } = cardColorModel;
           const previewHex = normalizeHexColor(newCardColorHex) ?? '#0EA5E9';
           const previewToken = buildCustomColorToken({
             id: 'preview',
@@ -801,7 +830,7 @@ export const SettingsPage: React.FC = () => {
                     key={mins}
                     type="button"
                     onClick={() => updateSettings({ classReminderMinutes: mins })}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
                       active
                         ? 'bg-blue-500 text-white border-blue-500 shadow-sm'
                         : 'glass-pill border-transparent text-slate-700 dark:text-slate-200'
@@ -1048,7 +1077,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* AI Memo Summary & API Configuration */}
-      <div className="glass-panel rounded-[28px] p-5 space-y-4">
+      <div className="glass-panel cv-section-lg rounded-[28px] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold flex items-center gap-2">
@@ -1236,7 +1265,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Typography: Font Size, Text Color, Font Family & Custom Font Importer */}
-      <div className="glass-panel rounded-[28px] p-5 space-y-5">
+      <div className="glass-panel cv-section-lg rounded-[28px] p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold flex items-center gap-2">
@@ -1538,7 +1567,7 @@ export const SettingsPage: React.FC = () => {
       <ClientDownloadSection />
 
       {/* Backup & Sync */}
-      <div className="glass-panel rounded-[28px] p-5 space-y-3">
+      <div className="glass-panel cv-section rounded-[28px] p-5 space-y-3">
         <h2 className="text-base font-bold">数据备份与电脑 ↔ 安卓同步</h2>
         <p className="text-[0.8125rem] text-slate-600 dark:text-slate-400">
           所有课表、考试和备忘均安全存储在设备本地，不经过任何第三方服务器。
