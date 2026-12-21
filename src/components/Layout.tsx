@@ -5,12 +5,15 @@ import {
   CheckSquare,
   Flame,
   Moon,
+  Music,
   Settings,
+  Square,
   Sun,
 } from 'lucide-react';
 import { useApp, type NavTab } from '@/context/AppContext';
 import { calculateStreakDays } from '@/utils/celebration';
 import { MiniPianoBar } from '@/components/SakikoMotifs';
+import { stopHaruhikage, useHaruhikagePlayer } from '@/utils/haruhikagePlayer';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -38,6 +41,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   } = useApp();
   const streak = calculateStreakDays(state.dailyStats);
   const pendingCount = state.tasks.filter((t) => !t.completed).length;
+  const { isPlaying: isHaruhikagePlaying } = useHaruhikagePlayer();
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row relative">
@@ -191,6 +195,25 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
         <div className="max-w-7xl mx-auto">{children}</div>
       </main>
+
+      {/* Mobile Persistent Playback Indicator */}
+      {isHaruhikagePlaying && activeTab !== 'stats' && (
+        <div className="md:hidden fixed right-3 bottom-[calc(5.1rem+env(safe-area-inset-bottom))] z-40">
+          <button
+            type="button"
+            onClick={stopHaruhikage}
+            aria-label="停止《春日影》演奏"
+            className="glass-panel rounded-full px-3 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 border border-sky-500/35 shadow-lg"
+          >
+            <Music className="w-3.5 h-3.5 animate-pulse" />
+            <span>春日影演奏中</span>
+            <span className="inline-flex items-center gap-0.5 ml-0.5 px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300">
+              <Square className="w-2.5 h-2.5 fill-current" />
+              停止
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Mobile Floating Glass Bottom Tab Bar */}
       <nav

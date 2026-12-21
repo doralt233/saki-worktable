@@ -1,6 +1,7 @@
 import type { AiApiConfig, ExamItem } from '@/types/models';
 import { isVisionUnsupportedError, requestAiJsonCompletion, type AiChatMessage } from '@/services/aiMemoService';
 import { extractDataUrlOcrTextForAi, extractImageOcrTextForAi, readPdfPagesForAi, renderImageFileToDataUrlForAi } from '@/utils/pdfScheduleParser';
+import { cleanImportedExamTitle } from '@/utils/scheduleImportLabels';
 
 type ExamDraft = Omit<ExamItem, 'id' | 'autoReminderMinutes'>;
 const datePattern = /(?:20\d{2})\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}(?:日)?/;
@@ -21,7 +22,7 @@ function draft(title: string, date: string, times: string[], location: string, s
     ? `${dateMatch[1]}-${dateMatch[2].padStart(2, '0')}-${dateMatch[3].padStart(2, '0')}`
     : (date.match(/\d+/g) ?? []).slice(0, 3).map(n => n.padStart(2, '0')).join('-');
   return {
-    title: title.trim(), date: normalizedDate,
+    title: cleanImportedExamTitle(title), date: normalizedDate,
     startTime: (times[0] ?? '').padStart(times[0] ? 5 : 0, '0'),
     endTime: (times[1] ?? '').padStart(times[1] ? 5 : 0, '0'),
     location: location.trim(), seatNumber: seatNumber.trim(),
@@ -113,7 +114,7 @@ export async function recognizeExams(input: { text?: string; image?: string }, c
   const raw = input.text ?? '';
   const local = raw ? parseExamSource(raw).filter(validExam) : [];
   const text = compactExamSource(raw);
-  const systemPrompt = '提取明确的考试安排，按行核对整页。只返回 JSON 对象 {"exams":[{"title":"","date":"YYYY-MM-DD","startTime":"HH:mm","endTime":"HH:mm","location":"","seatNumber":""}]}。缺失字段留空，不猜测日期、时间、考场或座号。过滤与考试无关的内容，每场独立一条。';
+  const systemPrompt = '提取明确的考试安排，按行核对整页。只返回 JSON 对象 {"exams":[{"title":"","date":"YYYY-MM-DD","startTime":"HH:mm","endTime":"HH:mm","location":"","seatNumber":""}]}。考试名称请去除前置课程编号（如 (0101)）以及末尾无意义的序号或标记符号（如（1）、(2)、_01、*），保持科目名简洁。缺失字段留空，不猜测日期、时间、考场或座号。过滤与考试无关的内容，每场独立一条。';
   const sendVisionOrText = async (): Promise<{ json: unknown; truncated: boolean; ocrFallbackWarning?: string }> => {
     const useImage = Boolean(input.image && !local.length);
     const messages: AiChatMessage[] = [

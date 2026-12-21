@@ -1,14 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { KeyboardPiano } from './KeyboardPiano';
 import { Moon, Music, Square } from 'lucide-react';
-import { playPianoNote, preparePiano, stopAllPianoNotes } from '@/utils/celebration';
+import { preparePiano } from '@/utils/celebration';
 import {
-  HARUHIKAGE_PIANO_SCORE,
-  HARUHIKAGE_TOTAL_MS,
-  noteToFrequency,
-  noteToPianoKeyLabel,
-} from '@/utils/haruhikage';
+  pressManualPianoKey,
+  stopHaruhikage,
+  toggleHaruhikage,
+  useHaruhikagePlayer,
+} from '@/utils/haruhikagePlayer';
 
 /**
  * Delicate crescent moon, four-point star sparkles, and flowing staff arc watermark.
@@ -89,101 +89,10 @@ export const MiniPianoBar: React.FC<{ compact?: boolean }> = ({
   compact = false,
 }) => {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [activeKeys, setActiveKeys] = useState<Set<string>>(() => new Set());
-  const [isPlaying, setIsPlaying] = useState(false);
-  const timersRef = useRef<number[]>([]);
-  const sessionRef = useRef(0);
-
-  const highlightKeys = useCallback((labels: string[], durationMs = 200) => {
-    if (labels.length === 0) return;
-    setActiveKeys((prev) => {
-      const next = new Set(prev);
-      for (const label of labels) next.add(label);
-      return next;
-    });
-    const timerId = window.setTimeout(() => {
-      setActiveKeys((prev) => {
-        const next = new Set(prev);
-        for (const label of labels) next.delete(label);
-        return next;
-      });
-    }, durationMs);
-    timersRef.current.push(timerId);
-  }, []);
-
-  const stopPerformance = useCallback(() => {
-    sessionRef.current += 1;
-    for (const timerId of timersRef.current) {
-      window.clearTimeout(timerId);
-    }
-    timersRef.current = [];
-    stopAllPianoNotes();
-    setActiveKeys(new Set());
-    setIsPlaying(false);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopPerformance();
-    };
-  }, [stopPerformance]);
+  const { isPlaying, activeKeys } = useHaruhikagePlayer();
 
   const handlePress = (label: string, freq: number) => {
-    highlightKeys([label], 190);
-    playPianoNote(freq, { duration: 0.55, velocity: 0.88 });
-  };
-
-  const toggleHaruhikage = () => {
-    if (isPlaying) {
-      stopPerformance();
-      return;
-    }
-
-    stopPerformance();
-    preparePiano();
-    const currentSession = ++sessionRef.current;
-    setIsPlaying(true);
-
-    for (const step of HARUHIKAGE_PIANO_SCORE) {
-      const eventTimer = window.setTimeout(() => {
-        if (sessionRef.current !== currentSession) return;
-        const keyLabels = Array.from(
-          new Set(step.notes.map((n) => noteToPianoKeyLabel(n)))
-        );
-        highlightKeys(
-          keyLabels,
-          Math.min(520, Math.max(160, Math.round(step.durationSec * 420)))
-        );
-        if (step.arpeggioMs && step.notes.length > 1) {
-          step.notes.forEach((note, idx) => {
-            const arpTimer = window.setTimeout(() => {
-              if (sessionRef.current !== currentSession) return;
-              playPianoNote(noteToFrequency(note), {
-                duration: step.durationSec,
-                velocity: step.velocity,
-              });
-            }, idx * step.arpeggioMs!);
-            timersRef.current.push(arpTimer);
-          });
-        } else {
-          for (const note of step.notes) {
-            playPianoNote(noteToFrequency(note), {
-              duration: step.durationSec,
-              velocity: step.velocity,
-            });
-          }
-        }
-      }, step.timeMs);
-      timersRef.current.push(eventTimer);
-    }
-
-    const endTimer = window.setTimeout(() => {
-      if (sessionRef.current !== currentSession) return;
-      timersRef.current = [];
-      setActiveKeys(new Set());
-      setIsPlaying(false);
-    }, HARUHIKAGE_TOTAL_MS);
-    timersRef.current.push(endTimer);
+    pressManualPianoKey(label, freq);
   };
 
   return (
@@ -264,7 +173,7 @@ export const MiniPianoBar: React.FC<{ compact?: boolean }> = ({
         })}
       </div>
       {Capacitor.getPlatform() !== 'android' && (
-        <button type="button" className="mt-2 w-full rounded-lg bg-sky-500/10 py-1.5 text-xs font-semibold" onClick={() => { stopPerformance(); setKeyboardOpen(true); }}>
+        <button type="button" className="mt-2 w-full rounded-lg bg-sky-500/10 py-1.5 text-xs font-semibold" onClick={() => { stopHaruhikage(); setKeyboardOpen(true); }}>
           键盘演奏
         </button>
       )}

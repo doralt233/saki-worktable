@@ -11,25 +11,33 @@ import {
   GraduationCap,
   MapPin,
   Plus,
+  RefreshCw,
   Repeat,
   Settings,
   User,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { getCourseColorToken } from '@/data/sampleData';
 import {
-  assignOverlapColumns,
+  getExamColorToken,
+  getMemoColorToken,
+  resolveCourseColorToken,
+} from '@/data/sampleData';
+import {
+  computeTimeRangeGridFractions,
   exportToICS,
   formatSlotLabel,
   formatSlotRangeLabel,
   formatWeeksSummary,
   formatYMD,
   getAcademicWeek,
+  getMemoCardLayoutMetrics,
   getSlotTimes,
   getSlotVisualSpan,
   getWeekDateRange,
+  groupOverlappingTimetableItems,
+  normalizeTimetableRowScale,
   resolveExamsForWeek,
-  mapTimeRangeToSlots,
+  resolveTaskTimetableRange,
   resolveWeekSessions,
 } from '@/utils/scheduleResolver';
 import type { Course, ExamItem, TaskItem } from '@/types/models';
@@ -39,7 +47,6 @@ import { CourseModal } from '@/components/CourseModal';
 import { TaskModal } from '@/components/TaskModal';
 import { ExamImportModal } from '@/components/ExamImportModal';
 import { ExamModal } from '@/components/ExamModal';
-import { GlassDialog } from '@/components/GlassDialog';
 import { ImportModal } from '@/components/ImportModal';
 import { TimetableManagerModal } from '@/components/TimetableManagerModal';
 import {
@@ -71,6 +78,8 @@ export const TimetablePage: React.FC = () => {
   } = useApp();
   const currentAcademicWeek = getAcademicWeek(state.semester, new Date());
   const todayYmd = formatYMD(new Date());
+  const examColor = getExamColorToken(state.settings);
+  const memoColor = getMemoColorToken(state.settings);
 
   const [mobileDay, setMobileDay] = useState<number>(() => {
     const d = new Date().getDay();
@@ -116,12 +125,16 @@ export const TimetablePage: React.FC = () => {
   const [timeSlotsOpen, setTimeSlotsOpen] = useState(false);
   const [daySwapOpen, setDaySwapOpen] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
-  const [mobileSlotPicker, setMobileSlotPicker] = useState<{
-    dayOfWeek: number;
-    startSlot: number;
-    endSlot: number;
-    cards: GridCourseCard[];
-  } | null>(null);
+  const [overlapSelections, setOverlapSelections] = useState<Record<string, number>>({});
+
+  const cycleOverlapGroup = (groupKey: string, total: number, delta = 1) => {
+    if (total <= 1) return;
+    setOverlapSelections((prev) => {
+      const current = prev[groupKey] ?? 0;
+      const next = (((current + delta) % total) + total) % total;
+      return { ...prev, [groupKey]: next };
+    });
+  };
 
   const { start: weekStart, end: weekEnd, days } = useMemo(
     () => getWeekDateRange(state.semester, selectedWeek),
@@ -134,19 +147,34 @@ export const TimetablePage: React.FC = () => {
   );
 
   const weekExams = useMemo(() => {
-    const exams = resolveExamsForWeek(state, selectedWeek).map(item => ({ ...item, task: undefined as TaskItem | undefined }));
+    const exams = resolveExamsForWeek(state, selectedWeek).map((item) => ({
+      ...item,
+      task: undefined as TaskItem | undefined,
+    }));
+    const slots = state.semester.timeSlots;
     for (const task of state.tasks) {
-      if (!task.showOnTimetable || !task.dueAt) continue;
-      const day = days.find(item => item.ymd === task.dueAt?.slice(0, 10));
-      const time = task.dueAt.slice(11, 16);
-      if (!day || !/^\d{2}:\d{2}$/.test(time)) continue;
-      const { startSlot } = mapTimeRangeToSlots(state.semester.timeSlots, time, time);
+      if (!task.showOnTimetable) continue;
+      const range = resolveTaskTimetableRange(task);
+      if (!range) continue;
+      const day = days.find((item) => item.ymd === range.date);
+      if (!day) continue;
+      const frac = computeTimeRangeGridFractions(slots, range.startTime, range.endTime);
+      const startSlot = slots[frac.startRow - 1]?.index ?? frac.startRow;
+      const endSlot = slots[frac.endRow - 1]?.index ?? frac.endRow;
       exams.push({
         exam: {
-          id: 'memo-' + task.id, title: task.title, date: day.ymd,
-          startTime: time, endTime: time, location: task.location ?? '', autoReminderMinutes: [],
+          id: 'memo-' + task.id,
+          title: task.title,
+          date: day.ymd,
+          startTime: range.startTime,
+          endTime: range.endTime,
+          location: task.location ?? '',
+          autoReminderMinutes: [],
         },
-        task, dayOfWeek: day.dayOfWeek, startSlot, endSlot: startSlot,
+        task,
+        dayOfWeek: day.dayOfWeek,
+        startSlot,
+        endSlot,
       });
     }
     return exams;
@@ -172,16 +200,57 @@ export const TimetablePage: React.FC = () => {
     isOverridden: boolean;
     hasCustomTime?: boolean;
     weeksLabel: string;
-    colIndex: number;
-    colCount: number;
   }
+
+  type TimetableGridItem =
+    | {
+        id: string;
+        kind: 'course';
+        dayOfWeek: number;
+        startRow: number;
+        endRow: number;
+        startFraction: number;
+        endFraction: number;
+        priority: number; // 1 = current week course, 3 = non-current week course
+        label: string;
+        courseCard: GridCourseCard;
+      }
+    | {
+        id: string;
+        kind: 'exam';
+        dayOfWeek: number;
+        startRow: number;
+        endRow: number;
+        startFraction: number;
+        endFraction: number;
+        priority: number; // 0 = exam
+        label: string;
+        exam: ExamItem;
+      }
+    | {
+        id: string;
+        kind: 'memo';
+        dayOfWeek: number;
+        startRow: number;
+        endRow: number;
+        topPercent: number;
+        heightPercent: number;
+        startFraction: number;
+        endFraction: number;
+        priority: number; // 2 = memo
+        label: string;
+        task: TaskItem;
+        startTime: string;
+        endTime: string;
+        location: string;
+      };
 
   const gridCourseCards = useMemo(() => {
     const courseMap = new Map(state.courses.map((c) => [c.id, c]));
     const scheduleById = new Map(state.schedules.map((s) => [s.id, s]));
     const activeIds = new Set(sessions.map((s) => s.scheduleId));
 
-    const rawCards: Array<Omit<GridCourseCard, 'colIndex' | 'colCount'>> = [];
+    const rawCards: GridCourseCard[] = [];
 
     for (const s of sessions) {
       const baseSched = scheduleById.get(s.scheduleId);
@@ -234,36 +303,7 @@ export const TimetablePage: React.FC = () => {
       }
     }
 
-    const laidOut: GridCourseCard[] = [];
-    for (let day = 1; day <= 7; day++) {
-      const dayCards = rawCards.filter((c) => c.dayOfWeek === day);
-      if (dayCards.length === 0) continue;
-      const layoutMap = assignOverlapColumns(
-        dayCards.map((c) => {
-          const span = getSlotVisualSpan(
-            state.semester.timeSlots,
-            c.startSlot,
-            c.endSlot
-          );
-          return {
-            id: c.id,
-            startSlot: span.startRow,
-            endSlot: span.endRow,
-            priority: c.isCurrentWeek ? 0 : 1,
-          };
-        })
-      );
-      for (const c of dayCards) {
-        const pos = layoutMap.get(c.id) ?? { colIndex: 0, colCount: 1 };
-        laidOut.push({
-          ...c,
-          colIndex: pos.colIndex,
-          colCount: pos.colCount,
-        });
-      }
-    }
-
-    return laidOut;
+    return rawCards;
   }, [
     state.courses,
     state.schedules,
@@ -294,6 +334,8 @@ export const TimetablePage: React.FC = () => {
   };
 
   const timeSlots = state.semester.timeSlots;
+  const rowScale = normalizeTimetableRowScale(state.settings.timetableRowScale);
+  const desktopRowMinPx = Math.round(66 * rowScale);
 
   const mobileMaxUsedRow = useMemo(() => {
     let maxRow = Math.min(timeSlots.length, 8);
@@ -318,92 +360,117 @@ export const TimetablePage: React.FC = () => {
     return timeSlots.slice(0, mobileMaxUsedRow);
   }, [timeSlots, mobileShowAllSlots, mobileMaxUsedRow]);
 
-  interface MobileGridCell {
-    primary: GridCourseCard;
-    extraCards: GridCourseCard[];
-    startRow: number;
-    endRow: number;
-    startSlot: number;
-    endSlot: number;
-  }
+  const mobileRowMinPx = Math.round(
+    (mobileVisibleSlots.length <= 8 ? 48 : 43) * rowScale
+  );
 
-  const mobileGridCells = useMemo(() => {
-    const maxVisible = mobileVisibleSlots.length || 8;
-    const cells: MobileGridCell[] = [];
+  const buildOverlapGroupsForSlots = (
+    targetSlots: typeof timeSlots,
+    clampToSlots: boolean
+  ) => {
+    const maxVisible = targetSlots.length;
+    if (maxVisible === 0) return [];
+    const groups: Array<{ groupKey: string; items: TimetableGridItem[] }> = [];
 
     for (let day = 1; day <= 7; day++) {
-      const dayCards = gridCourseCards
-        .filter((c) => {
-          const span = getSlotVisualSpan(
-            mobileVisibleSlots,
-            c.startSlot,
-            c.endSlot
-          );
-          const fullSpan = getSlotVisualSpan(timeSlots, c.startSlot, c.endSlot);
-          return c.dayOfWeek === day && fullSpan.startRow <= maxVisible && span.startRow >= 1;
-        })
-        .sort((a, b) => {
-          if (a.isCurrentWeek !== b.isCurrentWeek) {
-            return a.isCurrentWeek ? -1 : 1;
-          }
-          const sa = getSlotVisualSpan(timeSlots, a.startSlot, a.endSlot);
-          const sb = getSlotVisualSpan(timeSlots, b.startSlot, b.endSlot);
-          if (sa.startRow !== sb.startRow) return sa.startRow - sb.startRow;
-          return sa.endRow - sb.endRow;
-        });
+      const dayItems: TimetableGridItem[] = [];
 
-      const dayCells: MobileGridCell[] = [];
-      for (const card of dayCards) {
-        const span = getSlotVisualSpan(timeSlots, card.startSlot, card.endSlot);
-        const clampedEnd = Math.min(span.endRow, maxVisible);
-        const overlapping = dayCells.find(
-          (cell) =>
-            cell.startRow <= clampedEnd && cell.endRow >= span.startRow
-        );
-        if (!overlapping) {
-          dayCells.push({
-            primary: card,
-            extraCards: [],
-            startRow: span.startRow,
-            endRow: clampedEnd,
-            startSlot: card.startSlot,
-            endSlot: card.endSlot,
+      for (const card of gridCourseCards) {
+        if (card.dayOfWeek !== day) continue;
+        const fullSpan = getSlotVisualSpan(timeSlots, card.startSlot, card.endSlot);
+        if (clampToSlots && fullSpan.startRow > maxVisible) continue;
+        const rawSpan = clampToSlots
+          ? {
+              startRow: Math.max(1, fullSpan.startRow),
+              endRow: Math.min(maxVisible, fullSpan.endRow),
+            }
+          : fullSpan;
+        dayItems.push({
+          id: card.id,
+          kind: 'course',
+          dayOfWeek: day,
+          startRow: rawSpan.startRow,
+          endRow: rawSpan.endRow,
+          startFraction: rawSpan.startRow - 1,
+          endFraction: rawSpan.endRow,
+          priority: card.isCurrentWeek ? 1 : 3,
+          label: `${card.isCurrentWeek ? '课程' : '非本周'}：${card.course.name}`,
+          courseCard: card,
+        });
+      }
+
+      for (const entry of weekExams) {
+        if (entry.dayOfWeek !== day) continue;
+        if (entry.task) {
+          const frac = computeTimeRangeGridFractions(
+            targetSlots,
+            entry.exam.startTime,
+            entry.exam.endTime
+          );
+          if (clampToSlots) {
+            const fullFrac = computeTimeRangeGridFractions(
+              timeSlots,
+              entry.exam.startTime,
+              entry.exam.endTime
+            );
+            if (fullFrac.startRow > maxVisible) continue;
+          }
+          dayItems.push({
+            id: `memo-${entry.task.id}`,
+            kind: 'memo',
+            dayOfWeek: day,
+            startRow: frac.startRow,
+            endRow: frac.endRow,
+            topPercent: frac.topPercent,
+            heightPercent: frac.heightPercent,
+            startFraction: frac.startFraction,
+            endFraction: frac.endFraction,
+            priority: 2,
+            label: `备忘：${entry.task.title} (${entry.exam.startTime}-${entry.exam.endTime})`,
+            task: entry.task,
+            startTime: entry.exam.startTime,
+            endTime: entry.exam.endTime,
+            location: entry.exam.location,
           });
         } else {
-          overlapping.extraCards.push(card);
+          const fullSpan = getSlotVisualSpan(timeSlots, entry.startSlot, entry.endSlot);
+          if (clampToSlots && fullSpan.startRow > maxVisible) continue;
+          const span = clampToSlots
+            ? {
+                startRow: Math.max(1, fullSpan.startRow),
+                endRow: Math.min(maxVisible, fullSpan.endRow),
+              }
+            : fullSpan;
+          dayItems.push({
+            id: `exam-${entry.exam.id}`,
+            kind: 'exam',
+            dayOfWeek: day,
+            startRow: span.startRow,
+            endRow: span.endRow,
+            startFraction: span.startRow - 1,
+            endFraction: span.endRow,
+            priority: 0,
+            label: `考试：${entry.exam.title}${entry.exam.seatNumber ? `（座位 ${entry.exam.seatNumber}）` : ''}`,
+            exam: entry.exam,
+          });
         }
       }
-      cells.push(...dayCells);
-    }
-    return cells;
-  }, [gridCourseCards, mobileVisibleSlots, timeSlots]);
 
-  const eventSpans = weekExams.map(item => ({
-    id: 'event-' + item.exam.id, dayOfWeek: item.dayOfWeek,
-    ...getSlotVisualSpan(timeSlots, item.startSlot, item.endSlot),
-  }));
-  function layoutWithEvents(cards: typeof eventSpans) {
-    const positions = new Map<string, { colIndex: number; colCount: number }>();
-    for (let day = 1; day <= 7; day++) {
-      const spans = [...cards, ...eventSpans].filter(item => item.dayOfWeek === day);
-      assignOverlapColumns(spans.map(item => ({
-        id: item.id, startSlot: item.startRow, endSlot: item.endRow,
-        priority: item.id.startsWith('event-') ? 0 : 1,
-      }))).forEach((pos, id) => positions.set(id, pos));
+      groups.push(...groupOverlappingTimetableItems(dayItems));
     }
-    return positions;
-  }
-  const desktopPositions = layoutWithEvents(gridCourseCards.map(card => ({
-    id: card.id, dayOfWeek: card.dayOfWeek,
-    ...getSlotVisualSpan(timeSlots, card.startSlot, card.endSlot),
-  })));
-  const mobilePositions = layoutWithEvents(mobileGridCells.map(cell => ({
-    id: cell.primary.id, dayOfWeek: cell.primary.dayOfWeek, startRow: cell.startRow, endRow: cell.endRow,
-  })));
-  function cardSlice(positions: typeof desktopPositions, id: string): React.CSSProperties {
-    const { colIndex, colCount } = positions.get(id) ?? { colIndex: 0, colCount: 1 };
-    return { justifySelf: 'start', minWidth: 0, width: `calc(${100 / colCount}% - 2px)`, marginLeft: `calc(${100 * colIndex / colCount}% + 1px)` };
-  }
+
+    return groups;
+  };
+
+  const desktopOverlapGroups = useMemo(
+    () => buildOverlapGroupsForSlots(timeSlots, false),
+    [gridCourseCards, weekExams, timeSlots]
+  );
+
+  const mobileOverlapGroups = useMemo(
+    () => buildOverlapGroupsForSlots(mobileVisibleSlots, true),
+    [gridCourseCards, weekExams, mobileVisibleSlots, timeSlots]
+  );
 
   const mobileMonthNumber = (days[3]?.date ?? weekStart).getMonth() + 1;
 
@@ -880,11 +947,7 @@ export const TimetablePage: React.FC = () => {
           <div
             className="grid grid-cols-[34px_repeat(7,minmax(0,1fr))] gap-[2px] relative"
             style={{
-              gridTemplateRows: `repeat(${mobileVisibleSlots.length}, ${
-                mobileVisibleSlots.length <= 8
-                  ? 'minmax(48px, auto)'
-                  : 'minmax(43px, auto)'
-              })`,
+              gridTemplateRows: `repeat(${mobileVisibleSlots.length}, minmax(${mobileRowMinPx}px, auto))`,
             }}
           >
             {mobileVisibleSlots.map((slot, rowIdx) => {
@@ -924,66 +987,257 @@ export const TimetablePage: React.FC = () => {
               );
             })}
 
-            {/* Crisp Full-Width Course Cells (never split narrow columns in half) */}
-            {mobileGridCells.map((cell) => {
-              const card = cell.primary;
-              const token = getCourseColorToken(card.course.color);
+            {/* Unified Full-Width Mobile Grid Items with Overlap Switcher & Memo Percentage Overlay */}
+            {mobileOverlapGroups.map((group) => {
+              const total = group.items.length;
+              const activeIdx = Math.min(total - 1, overlapSelections[group.groupKey] ?? 0);
+              const activeItem = group.items[activeIdx];
+              if (!activeItem) return null;
+              const groupTitle =
+                total > 1
+                  ? `该时段共 ${total} 项：\n${group.items.map((it, idx) => `${idx + 1}. ${it.label}`).join('\n')}`
+                  : undefined;
+
+              const renderMobileSwitcher = (tone: 'dark' | 'rose' | 'amber') => {
+                if (total <= 1) return null;
+                const switcherStyle =
+                  tone === 'rose'
+                    ? { backgroundColor: examColor.accent, color: '#FFFFFF' }
+                    : tone === 'amber'
+                      ? { backgroundColor: memoColor.accent, color: '#FFFFFF' }
+                      : undefined;
+                const toneClass =
+                  tone === 'dark'
+                    ? 'bg-slate-900/80 dark:bg-white/90 text-white dark:text-slate-900'
+                    : '';
+                return (
+                  <button
+                    type="button"
+                    aria-label={`切换重叠项，当前 ${activeIdx + 1}/${total}`}
+                    title={groupTitle}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      cycleOverlapGroup(group.groupKey, total, 1);
+                    }}
+                    style={switcherStyle}
+                    className={`shrink-0 inline-flex items-center gap-[1px] px-1 py-[1px] rounded text-[8px] font-bold leading-none shadow-sm ${toneClass}`}
+                  >
+                    <RefreshCw className="w-2 h-2" />
+                    <span>{activeIdx + 1}/{total}</span>
+                  </button>
+                );
+              };
+
+              const spanRows = activeItem.endRow - activeItem.startRow + 1;
+              const effectiveRows = spanRows * rowScale;
+
+              if (activeItem.kind === 'memo') {
+                const { task, startTime, endTime, location } = activeItem;
+                const memoMetrics = getMemoCardLayoutMetrics({
+                  spanRows,
+                  rowHeightPx: mobileRowMinPx,
+                  rowGapPx: 2,
+                  heightPercent: activeItem.heightPercent,
+                  isMobile: true,
+                });
+                const openMemo = () => openTimetableItem(
+                  {
+                    id: 'memo-' + task.id,
+                    title: task.title,
+                    date: days[activeItem.dayOfWeek - 1]?.ymd ?? todayYmd,
+                    startTime,
+                    endTime,
+                    location,
+                    autoReminderMinutes: [],
+                  },
+                  task
+                );
+                const mobileMemoPad =
+                  memoMetrics.density === 'micro'
+                    ? 'rounded-md px-[2px] py-[1px] gap-[1px]'
+                    : memoMetrics.density === 'compact'
+                      ? 'rounded-lg px-[3px] py-[2px] gap-[1px]'
+                      : 'rounded-lg px-[3px] py-[2px] gap-[2px]';
+                return (
+                  <div
+                    key={`m-group-${group.groupKey}`}
+                    style={{
+                      gridColumn: activeItem.dayOfWeek + 1,
+                      gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
+                    }}
+                    className="relative pointer-events-none z-[25]"
+                  >
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      title={`${task.title}\n时间：${startTime}-${endTime}${location ? `\n地点：${location}` : ''}`}
+                      onClick={openMemo}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openMemo();
+                        }
+                      }}
+                      style={
+                        {
+                          position: 'absolute',
+                          left: '0px',
+                          right: '0px',
+                          top: `${activeItem.topPercent}%`,
+                          '--memo-h': `${activeItem.heightPercent}%`,
+                          '--memo-min-h': `${memoMetrics.minHeightPx}px`,
+                          backgroundColor: isDark ? memoColor.bgDark : memoColor.bgLight,
+                          borderColor: isDark ? memoColor.borderDark : memoColor.borderLight,
+                          borderLeftColor: memoColor.accent,
+                          color: isDark ? memoColor.textDark : memoColor.textLight,
+                        } as React.CSSProperties
+                      }
+                      className={`timetable-memo-card pointer-events-auto mobile-timetable-card ${mobileMemoPad} text-left border border-l-[2.5px] flex flex-col justify-start overflow-hidden cursor-pointer ${
+                        total > 1 ? 'shadow-sm' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-[2px] min-w-0">
+                        <span
+                          className="text-[7.5px] font-bold leading-none tabular-nums truncate opacity-90"
+                          style={{ color: isDark ? memoColor.textDark : memoColor.textLight }}
+                        >
+                          {startTime}-{endTime}
+                        </span>
+                        {renderMobileSwitcher('amber')}
+                      </div>
+                      {memoMetrics.density === 'micro' ? (
+                        <div className="text-[9px] font-bold leading-[1.1] break-all line-clamp-1">
+                          {task.title}
+                        </div>
+                      ) : memoMetrics.density === 'compact' ? (
+                        <div className="text-[9px] font-bold leading-[1.12] break-all line-clamp-2">
+                          {task.title}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-[9.5px] font-bold leading-[1.15] break-all line-clamp-2">
+                            {task.title}
+                          </div>
+                          {location && (
+                            <div className="text-[8px] leading-[1.1] opacity-90 break-all line-clamp-2">
+                              {location}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (activeItem.kind === 'exam') {
+                const { exam } = activeItem;
+                return (
+                  <div
+                    key={`m-group-${group.groupKey}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openTimetableItem(exam, undefined)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openTimetableItem(exam, undefined);
+                      }
+                    }}
+                    style={{
+                      gridColumn: activeItem.dayOfWeek + 1,
+                      gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
+                      backgroundColor: isDark ? examColor.bgDark : examColor.bgLight,
+                      borderColor: isDark ? examColor.borderDark : examColor.borderLight,
+                      color: isDark ? examColor.textDark : examColor.textLight,
+                    }}
+                    className={`mobile-timetable-card z-30 rounded-lg p-[3px] text-left border flex flex-col justify-start gap-[2px] overflow-hidden cursor-pointer ${
+                      total > 1 ? 'shadow-sm' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-[2px] min-w-0">
+                      <span
+                        className="inline-block px-1 rounded text-white text-[7.5px] font-bold leading-tight tabular-nums truncate"
+                        style={{ backgroundColor: examColor.accent }}
+                      >
+                        考 {exam.startTime}-{exam.endTime}
+                      </span>
+                      {renderMobileSwitcher('rose')}
+                    </div>
+                    <div
+                      className={`text-[10px] font-bold leading-[1.15] break-all ${
+                        effectiveRows >= 1.8 ? 'line-clamp-3' : 'line-clamp-2'
+                      }`}
+                    >
+                      {exam.title}
+                    </div>
+                    {exam.location && (
+                      <div className="text-[8.5px] leading-[1.15] opacity-90 break-all line-clamp-2">
+                        {exam.location}
+                      </div>
+                    )}
+                    {exam.seatNumber && (
+                      <div className="text-[8px] font-bold leading-[1.1] break-all">
+                        座:{exam.seatNumber}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              const card = activeItem.courseCard;
+              const token = resolveCourseColorToken(card.course.color, state.settings);
               const isCurrentWeek = card.isCurrentWeek;
               const dayInfo = days[card.dayOfWeek - 1];
               const isTodayCol = dayInfo?.ymd === todayYmd;
-              const allCards = [card, ...cell.extraCards];
               const cleanName = formatMobileCourseTitle(card.course.name);
+              const titleClamp =
+                effectiveRows >= 2.2
+                  ? 'line-clamp-4'
+                  : effectiveRows >= 1.4
+                    ? 'line-clamp-3'
+                    : 'line-clamp-2';
+              const locClamp =
+                effectiveRows >= 2.4
+                  ? ''
+                  : effectiveRows >= 1.5
+                    ? 'line-clamp-4'
+                    : 'line-clamp-2';
 
               return (
-                <button
-                  key={`m-${card.id}`}
-                  type="button"
-                  onClick={() => {
-                    if (cell.extraCards.length === 0) {
+                <div
+                  key={`m-group-${group.groupKey}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openEditSession(card.course, card.scheduleId)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
                       openEditSession(card.course, card.scheduleId);
-                    } else {
-                      setMobileSlotPicker({
-                        dayOfWeek: card.dayOfWeek,
-                        startSlot: cell.startSlot,
-                        endSlot: cell.endSlot,
-                        cards: allCards,
-                      });
                     }
                   }}
                   style={{
                     gridColumn: card.dayOfWeek + 1,
-                    gridRow: `${cell.startRow} / ${cell.endRow + 1}`,
-                    ...cardSlice(mobilePositions, card.id),
+                    gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
                     ...(isCurrentWeek
                       ? {
-                          backgroundColor: isDark
-                            ? token.bgDark
-                            : token.bgLight,
-                          borderColor: isDark
-                            ? token.borderDark
-                            : token.borderLight,
+                          backgroundColor: isDark ? token.bgDark : token.bgLight,
+                          borderColor: isDark ? token.borderDark : token.borderLight,
                         }
                       : {}),
                   }}
-                  className={`mobile-timetable-card rounded-lg p-[3px] text-left flex flex-col justify-between overflow-hidden relative transition-transform active:scale-[0.97] ${
+                  className={`mobile-timetable-card rounded-lg p-[3px] text-left flex flex-col justify-start gap-[2px] overflow-hidden relative transition-transform active:scale-[0.98] cursor-pointer ${
                     isCurrentWeek
                       ? `z-20 border ${
                           isTodayCol ? 'ring-1 ring-blue-500/50' : ''
                         }`
-                      : 'z-10 border border-dashed border-slate-400/55 dark:border-slate-500/45 bg-slate-200/80 dark:bg-slate-800/80 opacity-85'
-                  }`}
+                      : 'z-10 border border-dashed border-slate-400/55 dark:border-slate-500/45 bg-slate-200/80 dark:bg-slate-800/80 opacity-90'
+                  } ${total > 1 ? 'shadow-sm' : ''}`}
                 >
-                  <div className="min-w-0">
-                    {!isCurrentWeek && (
-                      <div className="text-[8px] font-semibold text-slate-600 dark:text-slate-300 leading-none mb-0.5 truncate">
-                        非本周
-                      </div>
-                    )}
+                  <div className="flex items-start justify-between gap-[2px] min-w-0">
                     <div
-                      className={`text-[10.5px] font-bold leading-[1.18] break-all line-clamp-4 ${
-                        !isCurrentWeek
-                          ? 'text-slate-700 dark:text-slate-200'
-                          : ''
+                      className={`min-w-0 flex-1 text-[10.5px] font-bold leading-[1.16] break-all ${titleClamp} ${
+                        !isCurrentWeek ? 'text-slate-700 dark:text-slate-200' : ''
                       }`}
                       style={
                         isCurrentWeek
@@ -991,67 +1245,37 @@ export const TimetablePage: React.FC = () => {
                           : undefined
                       }
                     >
+                      {!isCurrentWeek && (
+                        <span className="mr-0.5 text-[7.5px] font-semibold text-slate-500 dark:text-slate-300">
+                          [非本周]
+                        </span>
+                      )}
                       {cleanName}
                     </div>
+                    {renderMobileSwitcher('dark')}
                   </div>
 
                   {card.location && (
-                    <div className="text-[9px] leading-[1.15] text-slate-700 dark:text-slate-200/90 break-all line-clamp-2 mt-0.5">
+                    <div
+                      className={`text-[9px] leading-[1.15] text-slate-700 dark:text-slate-200/95 break-all ${locClamp}`}
+                    >
                       {card.location}
                     </div>
                   )}
 
-                  {cell.extraCards.length > 0 && (
-                    <span className="absolute right-0.5 bottom-0.5 px-1 rounded bg-slate-900/75 dark:bg-white/85 text-white dark:text-slate-900 text-[8px] font-bold leading-tight">
-                      +{cell.extraCards.length}
-                    </span>
+                  {effectiveRows >= 1.9 && card.teacher && (
+                    <div className="text-[8px] leading-[1.1] text-slate-600 dark:text-slate-300/90 break-all line-clamp-1">
+                      {card.teacher}
+                    </div>
                   )}
-                </button>
+                </div>
               );
             })}
-
-            {/* Mobile Exams Overlay */}
-            {weekExams
-              .filter(
-                (ex) =>
-                  getSlotVisualSpan(timeSlots, ex.startSlot, ex.endSlot)
-                    .startRow <= mobileVisibleSlots.length
-              )
-              .map(({ exam, task, dayOfWeek, startSlot, endSlot }) => {
-                const examSpan = getSlotVisualSpan(timeSlots, startSlot, endSlot);
-                return (
-                  <button
-                    key={`m-exam-${exam.id}`}
-                    type="button"
-                    onClick={() => openTimetableItem(exam, task)}
-                    style={{
-                      gridColumn: dayOfWeek + 1,
-                      ...cardSlice(mobilePositions, 'event-' + exam.id),
-                      gridRow: `${examSpan.startRow} / ${
-                        Math.min(examSpan.endRow, mobileVisibleSlots.length) + 1
-                      }`,
-                    }}
-                    className="mobile-timetable-card z-30 rounded-lg p-[3px] text-left border border-rose-500 bg-rose-500/20 dark:bg-rose-500/30 flex flex-col justify-between overflow-hidden"
-                  >
-                    <div className="min-w-0">
-                      <span className="inline-block px-1 rounded bg-rose-500 text-white text-[8px] font-bold leading-tight">
-                        {task ? '备忘' : '考'} {exam.startTime}
-                      </span>
-                      <div className="text-[10px] font-bold text-rose-800 dark:text-rose-100 leading-[1.15] break-all line-clamp-3 mt-0.5">
-                        {exam.title}
-                      </div>
-                    </div>
-                    <div className="text-[8.5px] text-rose-700 dark:text-rose-200 break-all line-clamp-2">
-                      {exam.location}
-                    </div>
-                  </button>
-                );
-              })}
           </div>
 
           {/* Grid Footer Hint & Evening Slots Toggle */}
           <div className="flex items-center justify-between px-1 pt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>点击课程查看教师与详情</span>
+            <span>点击查看详情 · 重叠项点角标切换</span>
             {timeSlots.length > mobileMaxUsedRow && (
               <button
                 type="button"
@@ -1070,27 +1294,41 @@ export const TimetablePage: React.FC = () => {
       {/* Mobile Day View Cards */}
       {mobileViewMode === 'day' && (
         <div className="md:hidden touch-pan-y space-y-2.5" {...weekSwipeHandlers}>
-          {mobileDayExams.map(({ exam, task }) => (
-            <button
-              key={exam.id}
-              type="button"
-              onClick={() => openTimetableItem(exam, task)}
-              className="w-full text-left glass-card rounded-2xl p-4 border-l-4 border-l-rose-500"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-rose-500">
-                  {task ? '备忘' : '考试'} · {exam.startTime}{!task && '-' + exam.endTime}
-                </span>
-                {exam.seatNumber && (
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-rose-500/12 text-rose-700 dark:text-rose-300 font-medium">
-                    {exam.seatNumber}
+          {mobileDayExams.map(({ exam, task }) => {
+            const itemColor = task ? memoColor : examColor;
+            return (
+              <button
+                key={exam.id}
+                type="button"
+                onClick={() => openTimetableItem(exam, task)}
+                style={{
+                  borderLeftColor: itemColor.accent,
+                  backgroundColor: isDark ? itemColor.bgDark : itemColor.bgLight,
+                  borderColor: isDark ? itemColor.borderDark : itemColor.borderLight,
+                }}
+                className="w-full text-left glass-card rounded-2xl p-4 border border-l-4"
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className="text-xs font-semibold tabular-nums"
+                    style={{ color: isDark ? itemColor.textDark : itemColor.textLight }}
+                  >
+                    {task ? '备忘' : '考试'} · {exam.startTime}-{exam.endTime}
                   </span>
-                )}
-              </div>
-              <div className="text-sm font-bold mt-1">{exam.title}</div>
-              <div className="text-xs text-slate-500 mt-1">{exam.location}</div>
-            </button>
-          ))}
+                  {exam.seatNumber && (
+                    <span
+                      className="text-xs px-2 py-0.5 rounded-full font-semibold text-white"
+                      style={{ backgroundColor: itemColor.accent }}
+                    >
+                      座位：{exam.seatNumber}
+                    </span>
+                  )}
+                </div>
+                <div className="text-sm font-bold mt-1">{exam.title}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300 mt-1">{exam.location}</div>
+              </button>
+            );
+          })}
 
           {mobileDaySessions.length === 0 && mobileDayExams.length === 0 ? (
             <div className="glass-panel rounded-2xl py-12 text-center text-xs text-slate-500">
@@ -1098,7 +1336,7 @@ export const TimetablePage: React.FC = () => {
             </div>
           ) : (
             mobileDaySessions.map((s) => {
-              const token = getCourseColorToken(s.course.color);
+              const token = resolveCourseColorToken(s.course.color, state.settings);
               return (
                 <button
                   key={s.scheduleId}
@@ -1158,23 +1396,69 @@ export const TimetablePage: React.FC = () => {
         <div className="touch-pan-y space-y-3" {...weekSwipeHandlers} aria-label="周课表列表">
           {days.map(day => {
             const entries = [
-              ...sessions.filter(item => item.dayOfWeek === day.dayOfWeek).map(item => ({
-                id: item.scheduleId, title: item.course.name, time: item.startTime, location: item.location,
-                kind: '课程', action: () => openEditSession(item.course, item.scheduleId),
+              ...sessions.filter((item) => item.dayOfWeek === day.dayOfWeek).map((item) => ({
+                id: item.scheduleId,
+                title: item.course.name,
+                time:
+                  item.startTime || item.endTime
+                    ? `${item.startTime || '?'}-${item.endTime || '?'}`
+                    : '未标时',
+                sortTime: item.startTime || '99:99',
+                location: item.location,
+                seatNumber: '',
+                kind: '课程',
+                action: () => openEditSession(item.course, item.scheduleId),
               })),
-              ...weekExams.filter(item => item.dayOfWeek === day.dayOfWeek).map(({exam, task}) => ({
-                id: exam.id, title: exam.title, time: exam.startTime, location: exam.location,
-                kind: task ? '备忘' : '考试', action: () => openTimetableItem(exam, task),
+              ...weekExams.filter((item) => item.dayOfWeek === day.dayOfWeek).map(({ exam, task }) => ({
+                id: exam.id,
+                title: exam.title,
+                time: `${exam.startTime}-${exam.endTime}`,
+                sortTime: exam.startTime,
+                location: exam.location,
+                seatNumber: exam.seatNumber || '',
+                kind: task ? '备忘' : '考试',
+                action: () => openTimetableItem(exam, task),
               })),
-            ].sort((a, b) => a.time.localeCompare(b.time));
+            ].sort((a, b) => a.sortTime.localeCompare(b.sortTime));
             return <section key={day.ymd} className="glass-panel rounded-2xl p-3">
               <h2 className="mb-2 text-sm font-semibold">{DAY_LABELS[day.dayOfWeek - 1]} · {day.date.getMonth() + 1}/{day.date.getDate()}</h2>
               {entries.length ? entries.map(entry => (
                 <button key={entry.kind + entry.id} type="button" onClick={entry.action}
-                  className="flex w-full items-center gap-3 border-t border-slate-400/20 py-2 text-left">
-                  <span className="w-12 shrink-0 text-xs tabular-nums">{entry.time || '未标时'}</span>
-                  <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${entry.kind === '考试' ? 'bg-rose-500/20' : entry.kind === '备忘' ? 'bg-amber-500/20' : 'bg-blue-500/15'}`}>{entry.kind}</span>
-                  <span className="min-w-0 flex-1 break-words text-sm"><strong>{entry.title}</strong>{entry.location && <small className="ml-2 text-slate-500 dark:text-slate-400">{entry.location}</small>}</span>
+                  className="flex w-full items-center gap-2.5 border-t border-slate-400/20 py-2 text-left">
+                  <span className="w-[82px] shrink-0 text-[11px] tabular-nums text-slate-600 dark:text-slate-300">{entry.time}</span>
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold ${entry.kind === '课程' ? 'bg-blue-500/15 text-blue-700 dark:text-blue-200' : ''}`}
+                    style={
+                      entry.kind === '考试'
+                        ? {
+                            backgroundColor: isDark ? examColor.bgDark : examColor.bgLight,
+                            color: isDark ? examColor.textDark : examColor.textLight,
+                          }
+                        : entry.kind === '备忘'
+                          ? {
+                              backgroundColor: isDark ? memoColor.bgDark : memoColor.bgLight,
+                              color: isDark ? memoColor.textDark : memoColor.textLight,
+                            }
+                          : undefined
+                    }
+                  >
+                    {entry.kind}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words text-sm">
+                    <strong>{entry.title}</strong>
+                    {entry.location && <small className="ml-2 text-slate-500 dark:text-slate-400">{entry.location}</small>}
+                    {entry.seatNumber && (
+                      <small
+                        className="ml-2 px-1.5 py-0.5 rounded font-semibold"
+                        style={{
+                          backgroundColor: isDark ? examColor.bgDark : examColor.bgLight,
+                          color: isDark ? examColor.textDark : examColor.textLight,
+                        }}
+                      >
+                        座位 {entry.seatNumber}
+                      </small>
+                    )}
+                  </span>
                 </button>
               )) : <p className="text-xs text-slate-500 dark:text-slate-400">无安排</p>}
             </section>;
@@ -1222,7 +1506,7 @@ export const TimetablePage: React.FC = () => {
           <div
             className="grid grid-cols-[76px_repeat(7,minmax(0,1fr))] gap-1.5 relative"
             style={{
-              gridTemplateRows: `repeat(${timeSlots.length}, minmax(66px, auto))`,
+              gridTemplateRows: `repeat(${timeSlots.length}, minmax(${desktopRowMinPx}px, auto))`,
             }}
           >
             {/* Left Time Axis + Clickable Empty Slot Cells */}
@@ -1267,16 +1551,293 @@ export const TimetablePage: React.FC = () => {
               );
             })}
 
-            {/* Unified Side-by-Side Course Slices (active + non-current-week) */}
-            {gridCourseCards.map((card) => {
-              const token = getCourseColorToken(card.course.color);
+            {/* Unified Full-Width Desktop Grid Items with Overlap Switcher & Memo Percentage Overlay */}
+            {desktopOverlapGroups.map((group) => {
+              const total = group.items.length;
+              const activeIdx = Math.min(total - 1, overlapSelections[group.groupKey] ?? 0);
+              const activeItem = group.items[activeIdx];
+              if (!activeItem) return null;
+              const groupTitle =
+                total > 1
+                  ? `该时段共 ${total} 项重叠，点击按钮切换：\n${group.items.map((it, idx) => `${idx + 1}. ${it.label}`).join('\n')}`
+                  : undefined;
+
+              const renderDesktopSwitcher = (tone: 'course' | 'exam' | 'memo') => {
+                if (total <= 1) return null;
+                const badgeStyle =
+                  tone === 'exam'
+                    ? { backgroundColor: examColor.accent, color: '#FFFFFF' }
+                    : tone === 'memo'
+                      ? { backgroundColor: memoColor.accent, color: '#FFFFFF' }
+                      : undefined;
+                const badgeClass =
+                  tone === 'course'
+                    ? 'bg-slate-900/75 dark:bg-white/85 text-white dark:text-slate-900'
+                    : '';
+                return (
+                  <div
+                    title={groupTitle}
+                    onClick={(e) => e.stopPropagation()}
+                    style={badgeStyle}
+                    className={`shrink-0 inline-flex items-center rounded-full px-1 py-0.5 text-[10px] font-bold leading-none shadow-sm ${badgeClass}`}
+                  >
+                    <button
+                      type="button"
+                      aria-label="上一重叠项"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        cycleOverlapGroup(group.groupKey, total, -1);
+                      }}
+                      className="p-0.5 hover:opacity-80"
+                    >
+                      <ChevronLeft className="w-2.5 h-2.5" />
+                    </button>
+                    <span className="px-0.5 tabular-nums">{activeIdx + 1}/{total}</span>
+                    <button
+                      type="button"
+                      aria-label="下一重叠项"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        cycleOverlapGroup(group.groupKey, total, 1);
+                      }}
+                      className="p-0.5 hover:opacity-80"
+                    >
+                      <ChevronRight className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                );
+              };
+
+              const spanRows = activeItem.endRow - activeItem.startRow + 1;
+              const effectiveRows = spanRows * rowScale;
+
+              if (activeItem.kind === 'memo') {
+                const { task, startTime, endTime, location } = activeItem;
+                const memoMetrics = getMemoCardLayoutMetrics({
+                  spanRows,
+                  rowHeightPx: desktopRowMinPx,
+                  rowGapPx: 6,
+                  heightPercent: activeItem.heightPercent,
+                  isMobile: false,
+                });
+                const memoDesc = task.description?.trim() || '';
+                const openMemo = () => openTimetableItem(
+                  {
+                    id: 'memo-' + task.id,
+                    title: task.title,
+                    date: days[activeItem.dayOfWeek - 1]?.ymd ?? todayYmd,
+                    startTime,
+                    endTime,
+                    location,
+                    autoReminderMinutes: [],
+                  },
+                  task
+                );
+                const memoTip = `备忘：${task.title}\n时间：${startTime} - ${endTime}${location ? `\n地点：${location}` : ''}${memoDesc ? `\n详情：${memoDesc}` : ''}`;
+                const desktopMemoLayout =
+                  memoMetrics.density === 'micro'
+                    ? 'rounded-lg px-1.5 py-0.5 justify-center gap-0.5'
+                    : memoMetrics.density === 'compact'
+                      ? 'rounded-xl px-1.5 py-1 justify-start gap-[2px]'
+                      : 'rounded-xl px-2 py-1.5 justify-start gap-0.5';
+                return (
+                  <div
+                    key={`group-${group.groupKey}`}
+                    style={{
+                      gridColumn: activeItem.dayOfWeek + 1,
+                      gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
+                    }}
+                    className="timetable-memo-wrap group/memo relative pointer-events-none z-[25]"
+                  >
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      title={memoTip}
+                      onClick={openMemo}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openMemo();
+                        }
+                      }}
+                      style={
+                        {
+                          position: 'absolute',
+                          left: '0px',
+                          right: '0px',
+                          top: `${activeItem.topPercent}%`,
+                          '--memo-h': `${activeItem.heightPercent}%`,
+                          '--memo-min-h': `${memoMetrics.minHeightPx}px`,
+                          '--memo-hover-bg': isDark ? memoColor.surfaceDark : memoColor.surfaceLight,
+                          backgroundColor: isDark ? memoColor.bgDark : memoColor.bgLight,
+                          borderColor: isDark ? memoColor.borderDark : memoColor.borderLight,
+                          borderLeftColor: memoColor.accent,
+                          color: isDark ? memoColor.textDark : memoColor.textLight,
+                        } as React.CSSProperties
+                      }
+                      className={`timetable-memo-card pointer-events-auto ${desktopMemoLayout} text-left border border-l-[3px] backdrop-blur-md shadow-sm flex flex-col overflow-hidden cursor-pointer transition-[background-color,box-shadow] duration-150 ${
+                        total > 1 ? 'ring-1 ring-black/10 dark:ring-white/20' : ''
+                      }`}
+                    >
+                      {memoMetrics.density === 'micro' && (
+                        <>
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span className="text-[10px] font-bold tabular-nums shrink-0 leading-none opacity-90">
+                              {startTime}-{endTime}
+                            </span>
+                            <span className="text-[11.5px] font-bold leading-tight truncate flex-1 min-w-0 group-hover/memo:whitespace-normal group-hover/memo:overflow-visible group-focus-within/memo:whitespace-normal">
+                              {task.title}
+                            </span>
+                            {renderDesktopSwitcher('memo')}
+                          </div>
+                          {location && (
+                            <div className="hidden group-hover/memo:flex group-focus-within/memo:flex items-start gap-1 text-[11px] font-medium break-words leading-snug opacity-90">
+                              <MapPin className="w-3 h-3 shrink-0 opacity-80 mt-0.5" />
+                              <span>{location}</span>
+                            </div>
+                          )}
+                          {memoDesc && (
+                            <div className="hidden group-hover/memo:block group-focus-within/memo:block text-[11px] leading-snug line-clamp-2 break-words opacity-85">
+                              {memoDesc}
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {memoMetrics.density === 'compact' && (
+                        <>
+                          <div className="flex items-center justify-between gap-1 min-w-0">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: memoColor.accent }}
+                              />
+                              <span className="text-[10px] font-bold leading-none tabular-nums truncate opacity-90">
+                                {startTime}-{endTime}
+                              </span>
+                            </div>
+                            {renderDesktopSwitcher('memo')}
+                          </div>
+                          <div
+                            className={`text-xs font-bold leading-[1.2] break-words ${
+                              memoMetrics.effectivePx >= 52 ? 'line-clamp-2' : 'line-clamp-1'
+                            } group-hover/memo:line-clamp-none group-focus-within/memo:line-clamp-none`}
+                          >
+                            {task.title}
+                          </div>
+                          {location && (
+                            <div className="hidden group-hover/memo:flex group-focus-within/memo:flex items-start gap-1 text-[11px] font-medium break-words leading-snug opacity-90">
+                              <MapPin className="w-3 h-3 shrink-0 opacity-80 mt-0.5" />
+                              <span>{location}</span>
+                            </div>
+                          )}
+                          {memoDesc && (
+                            <div className="hidden group-hover/memo:block group-focus-within/memo:block text-[11px] leading-snug line-clamp-2 break-words opacity-85">
+                              {memoDesc}
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {memoMetrics.density === 'regular' && (
+                        <>
+                          <div className="flex items-center justify-between gap-1 min-w-0">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: memoColor.accent }}
+                              />
+                              <span className="text-[11px] font-bold leading-tight tabular-nums truncate opacity-90">
+                                备忘 · {startTime}-{endTime}
+                              </span>
+                            </div>
+                            {renderDesktopSwitcher('memo')}
+                          </div>
+                          <div
+                            className={`text-xs sm:text-[0.8125rem] font-bold leading-snug break-words ${
+                              memoMetrics.effectivePx >= 110 ? 'line-clamp-3' : 'line-clamp-2'
+                            } group-hover/memo:line-clamp-none group-focus-within/memo:line-clamp-none`}
+                          >
+                            {task.title}
+                          </div>
+                          {location && (
+                            <div className="flex items-start gap-1 text-[11px] sm:text-xs font-medium break-words leading-snug opacity-90">
+                              <MapPin className="w-3 h-3 shrink-0 opacity-80 mt-0.5" />
+                              <span>{location}</span>
+                            </div>
+                          )}
+                          {memoDesc && (
+                            <div className="hidden group-hover/memo:block group-focus-within/memo:block text-[11px] leading-snug line-clamp-2 break-words opacity-85">
+                              {memoDesc}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (activeItem.kind === 'exam') {
+                const { exam } = activeItem;
+                const examTip = `考试：${exam.title}\n时间：${exam.startTime} - ${exam.endTime}\n考场：${exam.location}${exam.seatNumber ? `\n座位号：${exam.seatNumber}` : ''}`;
+                return (
+                  <div
+                    key={`group-${group.groupKey}`}
+                    role="button"
+                    tabIndex={0}
+                    title={examTip}
+                    onClick={() => openTimetableItem(exam, undefined)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openTimetableItem(exam, undefined);
+                      }
+                    }}
+                    style={{
+                      gridColumn: activeItem.dayOfWeek + 1,
+                      gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
+                      backgroundColor: isDark ? examColor.bgDark : examColor.bgLight,
+                      borderColor: isDark ? examColor.borderDark : examColor.borderLight,
+                      color: isDark ? examColor.textDark : examColor.textLight,
+                    }}
+                    className={`z-30 my-0.5 rounded-2xl p-2 text-left border-2 backdrop-blur-md shadow-md flex flex-col justify-start gap-1 overflow-hidden cursor-pointer ${
+                      total > 1 ? 'ring-1 ring-black/10 dark:ring-white/20' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-1 min-w-0">
+                      <span
+                        className="inline-block text-[0.6875rem] px-1.5 py-0.5 rounded-full text-white font-semibold tabular-nums truncate"
+                        style={{ backgroundColor: examColor.accent }}
+                      >
+                        考试 {exam.startTime}-{exam.endTime}
+                      </span>
+                      {renderDesktopSwitcher('exam')}
+                    </div>
+                    <div className="text-[0.8125rem] font-bold leading-snug break-words line-clamp-3">
+                      {exam.title}
+                    </div>
+                    {exam.location && (
+                      <div className="text-xs font-medium flex items-start gap-1 break-words leading-snug opacity-90">
+                        <MapPin className="w-3 h-3 shrink-0 opacity-80 mt-0.5" />
+                        <span>{exam.location}</span>
+                      </div>
+                    )}
+                    {exam.seatNumber && (
+                      <div
+                        className="text-[0.6875rem] sm:text-xs font-bold text-white px-1.5 py-0.5 rounded-lg self-start break-words"
+                        style={{ backgroundColor: examColor.accent }}
+                      >
+                        座位：{exam.seatNumber}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              const card = activeItem.courseCard;
+              const token = resolveCourseColorToken(card.course.color, state.settings);
               const { isCurrentWeek } = card;
-              const colCount = desktopPositions.get(card.id)?.colCount ?? 1;
-              const visualSpan = getSlotVisualSpan(
-                timeSlots,
-                card.startSlot,
-                card.endSlot
-              );
               const slotLabelStr = formatSlotRangeLabel(
                 timeSlots,
                 card.startSlot,
@@ -1288,39 +1849,51 @@ export const TimetablePage: React.FC = () => {
                   : '未标时间';
               const fullTip = `${isCurrentWeek ? '' : '[非本周] '}${card.course.name}\n周次：${card.weeksLabel}\n教师：${card.teacher}\n地点：${card.location}\n时间：${slotLabelStr} (${timeRangeStr})`;
               const showTimeBadge = Boolean(
-                (card.startTime || card.endTime) &&
-                  (card.hasCustomTime || colCount > 1)
+                (card.startTime || card.endTime) && card.hasCustomTime
               );
+              const titleClamp =
+                effectiveRows >= 2.2
+                  ? 'line-clamp-4'
+                  : effectiveRows >= 1.4
+                    ? 'line-clamp-3'
+                    : 'line-clamp-2';
+              const locClamp =
+                effectiveRows >= 2.4
+                  ? ''
+                  : effectiveRows >= 1.4
+                    ? 'line-clamp-3'
+                    : 'line-clamp-2';
+              const teacherClamp = effectiveRows >= 1.8 ? 'line-clamp-2' : 'line-clamp-1';
 
               return (
-                <button
-                  key={card.id}
-                  type="button"
+                <div
+                  key={`group-${group.groupKey}`}
+                  role="button"
+                  tabIndex={0}
                   title={fullTip}
                   onClick={() => openEditSession(card.course, card.scheduleId)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openEditSession(card.course, card.scheduleId);
+                    }
+                  }}
                   style={{
                     gridColumn: card.dayOfWeek + 1,
-                    gridRow: `${visualSpan.startRow} / ${visualSpan.endRow + 1}`,
-                    justifySelf: 'start',
-                    alignSelf: 'stretch',
-                    ...cardSlice(desktopPositions, card.id),
+                    gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
                     marginTop: '2px',
                     marginBottom: '2px',
                     ...(isCurrentWeek
                       ? {
-                          backgroundColor: isDark
-                            ? token.bgDark
-                            : token.bgLight,
-                          borderColor: isDark
-                            ? token.borderDark
-                            : token.borderLight,
+                          backgroundColor: isDark ? token.bgDark : token.bgLight,
+                          borderColor: isDark ? token.borderDark : token.borderLight,
                         }
                       : {}),
                   }}
-                  className={`rounded-2xl p-1.5 sm:p-2 text-left backdrop-blur-md transition-colors flex flex-col justify-between overflow-hidden relative ${
+                  className={`rounded-2xl p-1.5 sm:p-2 text-left backdrop-blur-md transition-colors flex flex-col justify-start gap-1 overflow-hidden relative cursor-pointer ${
                     isCurrentWeek
-                      ? 'z-20 border shadow-sm'
-                      : 'z-10 border border-dashed border-slate-400/65 dark:border-slate-500/45 bg-slate-100/92 dark:bg-slate-800/55 opacity-95 hover:opacity-100 shadow-sm'
+                      ? `z-20 border shadow-sm ${total > 1 ? 'ring-1 ring-blue-500/35' : ''}`
+                      : `z-10 border border-dashed border-slate-400/65 dark:border-slate-500/45 bg-slate-100/92 dark:bg-slate-800/55 opacity-95 hover:opacity-100 shadow-sm ${total > 1 ? 'ring-1 ring-slate-400/35' : ''}`
                   }`}
                 >
                   {isCurrentWeek && (
@@ -1329,44 +1902,43 @@ export const TimetablePage: React.FC = () => {
                       style={{ backgroundColor: token.accent }}
                     />
                   )}
-                  <div className={isCurrentWeek ? 'pl-2 min-w-0' : 'min-w-0'}>
-                    {!isCurrentWeek && (
-                      <span className="inline-block mb-0.5 text-[0.6875rem] px-1.5 py-0.5 rounded-full bg-slate-200/90 dark:bg-slate-700/70 text-slate-700 dark:text-slate-200 font-semibold truncate max-w-full">
-                        非本周 · {card.weeksLabel}
-                      </span>
-                    )}
-                    <div
-                      className={`text-xs sm:text-[0.8125rem] font-bold leading-snug line-clamp-2 ${
-                        !isCurrentWeek
-                          ? 'text-slate-800 dark:text-slate-200'
-                          : ''
-                      }`}
-                      style={
-                        isCurrentWeek
-                          ? { color: isDark ? token.textDark : token.textLight }
-                          : undefined
-                      }
-                    >
-                      {card.course.name}
+                  <div className={isCurrentWeek ? 'pl-2 min-w-0 space-y-0.5' : 'min-w-0 space-y-0.5'}>
+                    <div className="flex items-start justify-between gap-1 min-w-0">
+                      <div className="min-w-0 flex-1">
+                        {!isCurrentWeek && (
+                          <span className="inline-block mb-0.5 text-[0.6875rem] px-1.5 py-0.5 rounded-full bg-slate-200/90 dark:bg-slate-700/70 text-slate-700 dark:text-slate-200 font-semibold truncate max-w-full">
+                            非本周 · {card.weeksLabel}
+                          </span>
+                        )}
+                        <div
+                          className={`text-xs sm:text-[0.8125rem] font-bold leading-snug break-words ${titleClamp} ${
+                            !isCurrentWeek ? 'text-slate-800 dark:text-slate-200' : ''
+                          }`}
+                          style={
+                            isCurrentWeek
+                              ? { color: isDark ? token.textDark : token.textLight }
+                              : undefined
+                          }
+                        >
+                          {card.course.name}
+                        </div>
+                      </div>
+                      {renderDesktopSwitcher('course')}
                     </div>
                     {card.isOverridden && (
-                      <span className="inline-block mt-0.5 text-[0.6875rem] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-semibold">
+                      <span className="inline-block text-[0.6875rem] px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-semibold">
                         本周调课
                       </span>
                     )}
                   </div>
-                  <div
-                    className={`${
-                      isCurrentWeek ? 'pl-2' : ''
-                    } space-y-0.5 mt-1 min-w-0`}
-                  >
-                    <div className="text-[0.6875rem] sm:text-xs text-slate-800 dark:text-slate-200 truncate font-medium flex items-center gap-1">
-                      <MapPin className="w-3 h-3 shrink-0 opacity-80" />
-                      <span className="truncate">{card.location}</span>
+                  <div className={`${isCurrentWeek ? 'pl-2' : ''} space-y-0.5 min-w-0`}>
+                    <div className="text-[0.6875rem] sm:text-xs text-slate-800 dark:text-slate-200 font-medium flex items-start gap-1 leading-snug">
+                      <MapPin className="w-3 h-3 shrink-0 opacity-80 self-start mt-0.5" />
+                      <span className={`break-words ${locClamp}`}>{card.location}</span>
                     </div>
-                    <div className="text-[0.6875rem] sm:text-xs text-slate-700 dark:text-slate-300 truncate flex items-center gap-1">
-                      <User className="w-3 h-3 shrink-0 opacity-80" />
-                      <span className="truncate">{card.teacher}</span>
+                    <div className="text-[0.6875rem] sm:text-xs text-slate-700 dark:text-slate-300 flex items-start gap-1 leading-snug">
+                      <User className="w-3 h-3 shrink-0 opacity-80 self-start mt-0.5" />
+                      <span className={`break-words ${teacherClamp}`}>{card.teacher}</span>
                     </div>
                     {showTimeBadge && (
                       <div className="text-[10px] tabular-nums text-sky-700 dark:text-sky-300 font-semibold truncate">
@@ -1374,38 +1946,7 @@ export const TimetablePage: React.FC = () => {
                       </div>
                     )}
                   </div>
-                </button>
-              );
-            })}
-
-            {/* Exams Overlay */}
-            {weekExams.map(({ exam, task, dayOfWeek, startSlot, endSlot }) => {
-              const examSpan = getSlotVisualSpan(timeSlots, startSlot, endSlot);
-              return (
-                <button
-                  key={`exam-${exam.id}`}
-                  type="button"
-                  onClick={() => openTimetableItem(exam, task)}
-                  style={{
-                    gridColumn: dayOfWeek + 1,
-                    ...cardSlice(desktopPositions, 'event-' + exam.id),
-                    gridRow: `${examSpan.startRow} / ${examSpan.endRow + 1}`,
-                  }}
-                  className="z-30 my-0.5 rounded-2xl p-2 text-left border-2 border-rose-500/70 bg-rose-500/18 dark:bg-rose-500/25 backdrop-blur-md shadow-md flex flex-col justify-between overflow-hidden"
-                >
-                  <div>
-                    <span className="inline-block text-[0.6875rem] px-1.5 py-0.5 rounded-full bg-rose-500 text-white font-semibold">
-                      {task ? '备忘' : '考试'} {exam.startTime}
-                    </span>
-                    <div className="text-[0.8125rem] font-bold text-rose-700 dark:text-rose-200 mt-0.5 line-clamp-2">
-                      {exam.title}
-                    </div>
-                  </div>
-                  <div className="text-xs text-rose-800 dark:text-rose-200 truncate font-medium">
-                    {exam.location}
-                    {exam.seatNumber ? ` · ${exam.seatNumber}` : ''}
-                  </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -1450,77 +1991,6 @@ export const TimetablePage: React.FC = () => {
         open={managerOpen}
         onClose={() => setManagerOpen(false)}
       />
-      <GlassDialog
-        open={Boolean(mobileSlotPicker)}
-        onClose={() => setMobileSlotPicker(null)}
-        title={
-          mobileSlotPicker
-            ? `${DAY_LABELS[mobileSlotPicker.dayOfWeek - 1]} ${formatSlotRangeLabel(
-                timeSlots,
-                mobileSlotPicker.startSlot,
-                mobileSlotPicker.endSlot
-              )}`
-            : ''
-        }
-        subtitle="该时段共有多条排课，点击任意课程可查看或修改详情"
-      >
-        {mobileSlotPicker && (
-          <div className="space-y-2.5">
-            {mobileSlotPicker.cards.map((c) => {
-              const token = getCourseColorToken(c.course.color);
-              return (
-                <button
-                  key={`pick-${c.id}`}
-                  type="button"
-                  onClick={() => {
-                    setMobileSlotPicker(null);
-                    openEditSession(c.course, c.scheduleId);
-                  }}
-                  style={{
-                    backgroundColor: isDark ? token.bgDark : token.bgLight,
-                    borderColor: isDark ? token.borderDark : token.borderLight,
-                  }}
-                  className="w-full text-left rounded-2xl p-3.5 border transition-all"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="text-sm font-bold"
-                      style={{
-                        color: isDark ? token.textDark : token.textLight,
-                      }}
-                    >
-                      {c.course.name}
-                    </span>
-                    <span
-                      className={`text-[0.6875rem] px-2 py-0.5 rounded-full font-semibold shrink-0 ${
-                        c.isCurrentWeek
-                          ? 'bg-blue-500 text-white'
-                          : 'bg-slate-900/10 dark:bg-white/15 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {c.isCurrentWeek ? '本周上课' : `非本周 · ${c.weeksLabel}`}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700 dark:text-slate-300 mt-1.5">
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" />
-                      {c.location}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <User className="w-3.5 h-3.5" />
-                      {c.teacher}
-                    </span>
-                    {(c.startTime || c.endTime) && (
-                      <span>{c.startTime || '?'}-{c.endTime || '?'}</span>
-                    )}
-                    <span>{c.weeksLabel}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </GlassDialog>
     </div>
   );
 };

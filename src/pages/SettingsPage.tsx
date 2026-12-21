@@ -10,9 +10,11 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  Lock,
   Monitor,
   Moon,
   Palette,
+  Plus,
   Power,
   RotateCcw,
   ShieldCheck,
@@ -29,9 +31,19 @@ import { ClientDownloadSection } from '@/components/ClientDownloadSection';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import {
   AI_PROVIDER_PRESETS,
+  buildCustomColorToken,
   BUILTIN_FONT_PRESETS,
   DARK_TEXT_COLOR_PRESETS,
+  DEFAULT_EXAM_COLOR_ID,
+  DEFAULT_MEMO_COLOR_ID,
+  getAllCardColors,
+  getExamColorToken,
+  getMemoColorToken,
   LIGHT_TEXT_COLOR_PRESETS,
+  MAX_CUSTOM_CARD_COLORS,
+  normalizeCustomCardColors,
+  normalizeHexColor,
+  resolveSpecialCardColors,
 } from '@/data/sampleData';
 import { testAiConnection } from '@/services/aiMemoService';
 import {
@@ -49,6 +61,7 @@ import {
 import type { AiApiConfig, AiProviderPreset, AppState, ThemeMode } from '@/types/models';
 import { playCompletionSound, triggerConfetti } from '@/utils/celebration';
 import { normalizeAiConfig, normalizeTypography } from '@/utils/timetableProfiles';
+import { normalizeTimetableRowScale } from '@/utils/scheduleResolver';
 
 const FONT_SCALE_PRESETS = [
   { label: '偏小 90%', value: 0.9 },
@@ -89,6 +102,8 @@ export const SettingsPage: React.FC = () => {
   );
   const [fontImporting, setFontImporting] = useState(false);
   const [fontError, setFontError] = useState('');
+  const [newCardColorHex, setNewCardColorHex] = useState('#0EA5E9');
+  const [newCardColorName, setNewCardColorName] = useState('');
   const [backupError, setBackupError] = useState('');
   const [autoLaunchSupported, setAutoLaunchSupported] = useState(
     () => env === 'electron'
@@ -372,6 +387,332 @@ export const SettingsPage: React.FC = () => {
             })}
           </div>
         </div>
+
+        {/* Timetable Row Height Scale */}
+        <div className="space-y-2.5 py-2 border-b border-slate-900/5 dark:border-white/10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="text-[0.9375rem] font-semibold">
+                周课表行高（拉长课表）
+              </div>
+              <div className="text-[0.8125rem] text-slate-600 dark:text-slate-400">
+                如果课表格子空间不足导致地点或信息显示不全，可适当拉长每节行高
+              </div>
+            </div>
+            <span className="self-start sm:self-center px-2.5 py-1 rounded-full text-xs font-bold bg-blue-500/12 text-blue-700 dark:text-blue-300 tabular-nums">
+              {Math.round(normalizeTimetableRowScale(state.settings.timetableRowScale) * 100)}%
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {([
+              [0.9, '紧凑 90%'],
+              [1.0, '标准 100%'],
+              [1.25, '宽松 125%'],
+              [1.5, '加长 150%'],
+              [1.8, '超长 180%'],
+              [2.1, '极长 210%'],
+            ] as const).map(([val, label]) => {
+              const active =
+                Math.abs(
+                  normalizeTimetableRowScale(state.settings.timetableRowScale) - val
+                ) < 0.03;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => updateSettings({ timetableRowScale: val })}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
+                    active
+                      ? 'bg-blue-500 text-white shadow-sm'
+                      : 'glass-pill text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            type="range"
+            min={0.9}
+            max={2.2}
+            step={0.05}
+            value={normalizeTimetableRowScale(state.settings.timetableRowScale)}
+            onChange={(e) =>
+              updateSettings({
+                timetableRowScale: normalizeTimetableRowScale(Number(e.target.value)),
+              })
+            }
+            aria-label="周课表行高缩放比例"
+            className="w-full accent-blue-500"
+          />
+        </div>
+
+        {/* Dedicated Exam & Memo Card Colors */}
+        {(() => {
+          const allCardColors = getAllCardColors(state.settings);
+          const customColors = normalizeCustomCardColors(
+            state.settings.customCardColors
+          );
+          const { examColorId, memoColorId } = resolveSpecialCardColors(state.settings);
+          const examToken = getExamColorToken(state.settings);
+          const memoToken = getMemoColorToken(state.settings);
+          const previewHex = normalizeHexColor(newCardColorHex) ?? '#0EA5E9';
+          const previewToken = buildCustomColorToken({
+            id: 'preview',
+            name: newCardColorName.trim() || previewHex,
+            accent: previewHex,
+          });
+          const handleAddCustomColor = () => {
+            const hex = normalizeHexColor(newCardColorHex);
+            if (!hex || customColors.length >= MAX_CUSTOM_CARD_COLORS) return;
+            const newId = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+            updateSettings({
+              customCardColors: [
+                ...customColors,
+                {
+                  id: newId,
+                  name: newCardColorName.trim() || hex,
+                  accent: hex,
+                },
+              ],
+            });
+            setNewCardColorName('');
+          };
+          const handleRemoveCustomColor = (targetId: string) => {
+            updateSettings({
+              customCardColors: customColors.filter((c) => c.id !== targetId),
+            });
+          };
+          const isDefault =
+            examColorId === DEFAULT_EXAM_COLOR_ID &&
+            memoColorId === DEFAULT_MEMO_COLOR_ID;
+          return (
+            <div className="space-y-3 py-2 border-b border-slate-900/5 dark:border-white/10">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div className="text-[0.9375rem] font-semibold">
+                    课表专属配色（考试与备忘）
+                  </div>
+                  <div className="text-[0.8125rem] text-slate-600 dark:text-slate-400">
+                    考试与备忘使用专属主题色，课程色板会自动排除这两个颜色；修改后若已有课程撞色会自动换色
+                  </div>
+                </div>
+                {!isDefault && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSettings({
+                        examCardColor: DEFAULT_EXAM_COLOR_ID,
+                        memoCardColor: DEFAULT_MEMO_COLOR_ID,
+                      })
+                    }
+                    className="self-start sm:self-center inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium glass-pill text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/10"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    恢复默认
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-2xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/5 dark:border-white/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">考试卡片专属色</span>
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold text-white"
+                      style={{ backgroundColor: examToken.accent }}
+                    >
+                      {examToken.name}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {allCardColors.map((c) => {
+                      const selected = examColorId === c.id;
+                      const blocked = memoColorId === c.id;
+                      return (
+                        <button
+                          key={`exam-${c.id}`}
+                          type="button"
+                          disabled={blocked}
+                          aria-label={`考试颜色：${c.name}`}
+                          title={blocked ? `${c.name}（已被备忘使用）` : c.name}
+                          onClick={() => updateSettings({ examCardColor: c.id })}
+                          className={`relative w-7 h-7 rounded-full flex items-center justify-center transition-transform ${
+                            selected
+                              ? 'scale-110 ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-slate-900'
+                              : blocked
+                                ? 'opacity-35 cursor-not-allowed'
+                                : 'opacity-85 hover:opacity-100 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: c.accent }}
+                        >
+                          {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                          {blocked && <Lock className="w-3 h-3 text-white drop-shadow" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/5 dark:border-white/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">备忘卡片专属色</span>
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold text-white"
+                      style={{ backgroundColor: memoToken.accent }}
+                    >
+                      {memoToken.name}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {allCardColors.map((c) => {
+                      const selected = memoColorId === c.id;
+                      const blocked = examColorId === c.id;
+                      return (
+                        <button
+                          key={`memo-${c.id}`}
+                          type="button"
+                          disabled={blocked}
+                          aria-label={`备忘颜色：${c.name}`}
+                          title={blocked ? `${c.name}（已被考试使用）` : c.name}
+                          onClick={() => updateSettings({ memoCardColor: c.id })}
+                          className={`relative w-7 h-7 rounded-full flex items-center justify-center transition-transform ${
+                            selected
+                              ? 'scale-110 ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-slate-900'
+                              : blocked
+                                ? 'opacity-35 cursor-not-allowed'
+                                : 'opacity-85 hover:opacity-100 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: c.accent }}
+                        >
+                          {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                          {blocked && <Lock className="w-3 h-3 text-white drop-shadow" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/5 dark:border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">自添加卡片主题色</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    已添加 {customColors.length} / {MAX_CUSTOM_CARD_COLORS}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="color"
+                    value={previewHex}
+                    onChange={(e) => setNewCardColorHex(e.target.value)}
+                    aria-label="选择新主题色"
+                    className="w-9 h-9 rounded-xl cursor-pointer bg-transparent border-0 p-0"
+                  />
+                  <input
+                    type="text"
+                    value={newCardColorName}
+                    onChange={(e) => setNewCardColorName(e.target.value)}
+                    placeholder="名称（如：樱花拿铁，可选）"
+                    maxLength={12}
+                    className="glass-input rounded-xl px-3 py-1.5 text-xs flex-1 min-w-[140px]"
+                  />
+                  <span
+                    className="px-2.5 py-1 rounded-xl border text-xs font-semibold"
+                    style={{
+                      backgroundColor: isDark
+                        ? previewToken.bgDark
+                        : previewToken.bgLight,
+                      borderColor: isDark
+                        ? previewToken.borderDark
+                        : previewToken.borderLight,
+                      color: isDark
+                        ? previewToken.textDark
+                        : previewToken.textLight,
+                    }}
+                  >
+                    预览：{newCardColorName.trim() || previewHex}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={customColors.length >= MAX_CUSTOM_CARD_COLORS}
+                    onClick={handleAddCustomColor}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-500 text-white text-xs font-semibold hover:bg-blue-600 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    添加主题色
+                  </button>
+                </div>
+                {customColors.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-0.5">
+                    {customColors.map((c) => (
+                      <div
+                        key={c.id}
+                        className="inline-flex items-center gap-1.5 pl-1.5 pr-1 py-1 rounded-full glass-pill text-xs font-medium"
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10 dark:border-white/20"
+                          style={{ backgroundColor: c.accent }}
+                        />
+                        <span>{c.name}</span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {c.accent}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomColor(c.id)}
+                          aria-label={`删除主题色：${c.name}`}
+                          title="删除该自定义颜色（使用中的课程会自动换色）"
+                          className="p-0.5 rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                <div
+                  className="rounded-xl px-2.5 py-1.5 border text-left flex items-center gap-2 text-xs font-semibold"
+                  style={{
+                    backgroundColor: examToken.bgLight,
+                    borderColor: examToken.borderLight,
+                    color: examToken.textLight,
+                  }}
+                >
+                  <span
+                    className="px-1.5 py-0.5 rounded-full text-[10px] font-bold text-white"
+                    style={{ backgroundColor: examToken.accent }}
+                  >
+                    考试
+                  </span>
+                  <span className="dark:text-slate-100">高等数学期末 · 09:00</span>
+                </div>
+                <div
+                  className="rounded-xl px-2.5 py-1.5 border border-l-[3px] text-left flex items-center gap-2 text-xs font-semibold"
+                  style={{
+                    backgroundColor: memoToken.bgLight,
+                    borderColor: memoToken.borderLight,
+                    borderLeftColor: memoToken.accent,
+                    color: memoToken.textLight,
+                  }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: memoToken.accent }}
+                  />
+                  <span className="dark:text-slate-100">备忘 · 14:00-14:30 提交实验报告</span>
+                </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  课程可选其余 {allCardColors.length - 2} 种主题色
+                </span>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Sound & Confetti */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2 border-b border-slate-900/5 dark:border-white/10">

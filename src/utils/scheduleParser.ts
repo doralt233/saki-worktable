@@ -1,4 +1,4 @@
-import { COURSE_COLOR_PALETTE, WINTER_TIME_SLOTS } from '@/data/sampleData';
+import { pickNextCourseColor, WINTER_TIME_SLOTS } from '@/data/sampleData';
 import type {
   Course,
   CourseSchedule,
@@ -3125,8 +3125,7 @@ export function normalizeEntriesToModels(
     const courseKey = entry.name;
     let course = courseMap.get(courseKey);
     if (!course) {
-      const color =
-        COURSE_COLOR_PALETTE[colorIdx % COURSE_COLOR_PALETTE.length].id;
+      const color = pickNextCourseColor(colorIdx).id;
       colorIdx++;
       course = {
         id: `c-imp-${courseMap.size + 1}-${Date.now().toString(36)}`,

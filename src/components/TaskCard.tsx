@@ -11,7 +11,11 @@ import {
 } from 'lucide-react';
 import type { Course, TaskItem, TaskSort } from '@/types/models';
 import { taskSortTime, TASK_SORT_OPTIONS, type EvaluatedTask } from '@/utils/taskPriority';
-import { getCourseColorToken } from '@/data/sampleData';
+import { resolveTaskTimetableRange } from '@/utils/scheduleResolver';
+import {
+  getMemoColorToken,
+  resolveCourseColorToken,
+} from '@/data/sampleData';
 import { useApp } from '@/context/AppContext';
 
 interface TaskCardProps {
@@ -50,16 +54,19 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onEdit,
   compact = false,
 }) => {
-  const { toggleTaskComplete, toggleSubtask, deleteTask, isDark } = useApp();
+  const { state, toggleTaskComplete, toggleSubtask, deleteTask, isDark } = useApp();
   const sortTime = taskSortTime(evaluated.task, sortMode);
   const { task, dynamicUrgency, urgencyLabel, isOverdue } = evaluated;
   const [expanded, setExpanded] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [justBounced, setJustBounced] = useState(false);
 
-  const colorToken = course ? getCourseColorToken(course.color) : null;
+  const colorToken = course ? resolveCourseColorToken(course.color, state.settings) : null;
+  const memoColorToken = getMemoColorToken(state.settings);
   const impMeta = IMPORTANCE_BADGE[task.importance];
   const doneSubtasks = task.subtasks.filter((s) => s.done).length;
+  const timetableRange =
+    task.showOnTimetable && task.dueAt ? resolveTaskTimetableRange(task) : null;
 
   const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -188,6 +195,20 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               >
                 <Clock className="w-3.5 h-3.5" />
                 {urgencyLabel}
+              </span>
+            )}
+
+            {timetableRange && (
+              <span
+                className="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full border font-semibold tabular-nums"
+                style={{
+                  backgroundColor: isDark ? memoColorToken.bgDark : memoColorToken.bgLight,
+                  borderColor: isDark ? memoColorToken.borderDark : memoColorToken.borderLight,
+                  color: isDark ? memoColorToken.textDark : memoColorToken.textLight,
+                }}
+              >
+                <Clock className="w-3 h-3 shrink-0" />
+                课表 {timetableRange.startTime}-{timetableRange.endTime}
               </span>
             )}
 

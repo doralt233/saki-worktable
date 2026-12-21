@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CalendarOff, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import type { Course, CourseSchedule } from '@/types/models';
-import { COURSE_COLOR_PALETTE } from '@/data/sampleData';
+import {
+  buildCustomColorToken,
+  getAvailableCourseColors,
+  MAX_CUSTOM_CARD_COLORS,
+  normalizeCustomCardColors,
+  normalizeHexColor,
+  pickNextCourseColor,
+  resolveCourseColorToken,
+} from '@/data/sampleData';
 import { GlassDialog } from '@/components/GlassDialog';
 import { useApp } from '@/context/AppContext';
 import {
@@ -61,12 +69,18 @@ export const CourseModal: React.FC<CourseModalProps> = ({
     deleteCourse,
     upsertOverride,
     deleteOverride,
+    updateSettings,
   } = useApp();
 
   const [mode, setMode] = useState<'global' | 'single_week'>('global');
+  const [createScope, setCreateScope] = useState<'semester' | 'single_week'>('semester');
+  const [savedSemesterWeekExprs, setSavedSemesterWeekExprs] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [teacher, setTeacher] = useState('');
   const [color, setColor] = useState('sky');
+  const [customColorOpen, setCustomColorOpen] = useState(false);
+  const [customColorHex, setCustomColorHex] = useState('#0EA5E9');
+  const [customColorName, setCustomColorName] = useState('');
   const [notes, setNotes] = useState('');
   const [confirmDeleteCourse, setConfirmDeleteCourse] = useState(false);
   const [draftSchedules, setDraftSchedules] = useState<DraftSchedule[]>([]);
@@ -93,12 +107,17 @@ export const CourseModal: React.FC<CourseModalProps> = ({
     if (!open) return;
     setConfirmDeleteCourse(false);
     setDuplicateConfirm(null);
+    setCustomColorOpen(false);
+    setCreateScope('semester');
+    setSavedSemesterWeekExprs([]);
     setMode(focusScheduleId ? 'single_week' : 'global');
 
     if (editingCourse) {
       setName(editingCourse.name);
       setTeacher(editingCourse.teacher);
-      setColor(editingCourse.color);
+      setColor(
+        resolveCourseColorToken(editingCourse.color, state.settings).id
+      );
       setNotes(editingCourse.notes || '');
       const related = state.schedules.filter(
         (s) => s.courseId === editingCourse.id
@@ -119,11 +138,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
     } else {
       setName('');
       setTeacher('');
-      setColor(
-        COURSE_COLOR_PALETTE[
-          state.courses.length % COURSE_COLOR_PALETTE.length
-        ].id
-      );
+      setColor(pickNextCourseColor(state.courses.length, state.settings).id);
       setNotes('');
       const slotsList = state.semester.timeSlots;
       const startIdx = slotsList.findIndex((s) => s.index === initialStartSlot);
@@ -187,7 +202,10 @@ export const CourseModal: React.FC<CourseModalProps> = ({
         endSlot: orderedEnd,
         location: d.location.trim() || '待定教室',
         teacher: d.teacher.trim() || undefined,
-        weeks: parseWeekExpression(d.weekExpr, state.semester.totalWeeks),
+        weeks:
+          !editingCourse && createScope === 'single_week'
+            ? [activeWeek]
+            : parseWeekExpression(d.weekExpr, state.semester.totalWeeks),
         customStartTime: d.customStartTime.trim() || undefined,
         customEndTime: d.customEndTime.trim() || undefined,
       };
@@ -549,6 +567,56 @@ export const CourseModal: React.FC<CourseModalProps> = ({
         </form>
       ) : (
         <form onSubmit={handleSaveGlobal} className="space-y-4">
+          {!editingCourse && (
+            <div className="space-y-2">
+              <div className="flex p-1 rounded-2xl bg-slate-900/5 dark:bg-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (createScope === 'semester') return;
+                    setCreateScope('semester');
+                    setDraftSchedules((prev) =>
+                      prev.map((row, idx) =>
+                        row.weekExpr === String(activeWeek)
+                          ? { ...row, weekExpr: savedSemesterWeekExprs[idx] || '1-16' }
+                          : row
+                      )
+                    );
+                  }}
+                  className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    createScope === 'semester'
+                      ? 'bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  整学期排课
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (createScope === 'single_week') return;
+                    setSavedSemesterWeekExprs(draftSchedules.map((d) => d.weekExpr));
+                    setCreateScope('single_week');
+                    setDraftSchedules((prev) =>
+                      prev.map((row) => ({ ...row, weekExpr: String(activeWeek) }))
+                    );
+                  }}
+                  className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    createScope === 'single_week'
+                      ? 'bg-white dark:bg-slate-800 shadow-sm text-blue-600 dark:text-blue-400'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  仅第 {activeWeek} 周（临时新增）
+                </button>
+              </div>
+              {createScope === 'single_week' && (
+                <div className="p-2.5 rounded-2xl bg-blue-500/10 text-xs text-blue-700 dark:text-blue-300">
+                  仅在<strong>第 {activeWeek} 周</strong>生效，不会影响其他周的课表安排。
+                </div>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium mb-1">课程名称 *</label>
@@ -575,9 +643,14 @@ export const CourseModal: React.FC<CourseModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1.5">卡片主题色</label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="block text-xs font-medium">卡片主题色</label>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                已自动排除考试与备忘专属色
+              </span>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {COURSE_COLOR_PALETTE.map((c) => (
+              {getAvailableCourseColors(state.settings).map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -591,7 +664,91 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                   style={{ backgroundColor: c.accent }}
                 />
               ))}
+              {normalizeCustomCardColors(state.settings.customCardColors).length <
+                MAX_CUSTOM_CARD_COLORS && (
+                <button
+                  type="button"
+                  onClick={() => setCustomColorOpen((v) => !v)}
+                  aria-label="添加自定义主题色"
+                  title="自添加卡片主题色"
+                  className="w-7 h-7 rounded-full border border-dashed border-slate-400 dark:border-slate-500 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
+            {customColorOpen && (() => {
+              const previewHex = normalizeHexColor(customColorHex) ?? '#0EA5E9';
+              const previewToken = buildCustomColorToken({
+                id: 'preview',
+                name: customColorName.trim() || previewHex,
+                accent: previewHex,
+              });
+              const handleAddCustomColor = () => {
+                const hex = normalizeHexColor(customColorHex);
+                if (!hex) return;
+                const available = getAvailableCourseColors(state.settings);
+                const existingMatch = available.find(
+                  (c) => c.accent.toUpperCase() === hex
+                );
+                if (existingMatch) {
+                  setColor(existingMatch.id);
+                  setCustomColorOpen(false);
+                  setCustomColorName('');
+                  return;
+                }
+                const current = normalizeCustomCardColors(
+                  state.settings.customCardColors
+                );
+                if (current.length >= MAX_CUSTOM_CARD_COLORS) return;
+                const newId = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+                const nextItem = {
+                  id: newId,
+                  name: customColorName.trim() || hex,
+                  accent: hex,
+                };
+                updateSettings({ customCardColors: [...current, nextItem] });
+                setColor(newId);
+                setCustomColorOpen(false);
+                setCustomColorName('');
+              };
+              return (
+                <div className="mt-2 p-2.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.06] border border-slate-900/10 dark:border-white/10 flex flex-wrap items-center gap-2">
+                  <input
+                    type="color"
+                    value={previewHex}
+                    onChange={(e) => setCustomColorHex(e.target.value)}
+                    aria-label="选择自定义主题色"
+                    className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0 p-0"
+                  />
+                  <input
+                    type="text"
+                    value={customColorName}
+                    onChange={(e) => setCustomColorName(e.target.value)}
+                    placeholder="颜色名（可选）"
+                    maxLength={12}
+                    className="glass-input rounded-xl px-2.5 py-1.5 text-xs flex-1 min-w-[100px]"
+                  />
+                  <span
+                    className="px-2 py-1 rounded-lg text-[11px] font-semibold border"
+                    style={{
+                      backgroundColor: previewToken.bgLight,
+                      borderColor: previewToken.borderLight,
+                      color: previewToken.textLight,
+                    }}
+                  >
+                    {customColorName.trim() || previewHex}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddCustomColor}
+                    className="px-2.5 py-1.5 rounded-xl bg-blue-500 text-white text-xs font-semibold hover:bg-blue-600 transition-colors"
+                  >
+                    添加并选用
+                  </button>
+                </div>
+              );
+            })()}
           </div>
 
           <div>
@@ -610,7 +767,10 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                           ?.index ?? 2,
                       location: '',
                       teacher: '',
-                      weekExpr: '1-16',
+                      weekExpr:
+                        !editingCourse && createScope === 'single_week'
+                          ? String(activeWeek)
+                          : '1-16',
                       customStartTime: '',
                       customEndTime: '',
                     },
@@ -733,21 +893,27 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                       placeholder="本时段教师（可选，默认继承全局）"
                       className="glass-input w-full min-w-0 rounded-xl px-3 py-1.5 text-xs"
                     />
-                    <input
-                      type="text"
-                      value={item.weekExpr}
-                      onChange={(e) =>
-                        setDraftSchedules((prev) =>
-                          prev.map((row, i) =>
-                            i === idx
-                              ? { ...row, weekExpr: e.target.value }
-                              : row
+                    {!editingCourse && createScope === 'single_week' ? (
+                      <div className="glass-input w-full min-w-0 rounded-xl px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-500/10 flex items-center">
+                        仅第 {activeWeek} 周
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        value={item.weekExpr}
+                        onChange={(e) =>
+                          setDraftSchedules((prev) =>
+                            prev.map((row, i) =>
+                              i === idx
+                                ? { ...row, weekExpr: e.target.value }
+                                : row
+                            )
                           )
-                        )
-                      }
-                      placeholder="周次：如 1-16 或 1-8(单),10-14"
-                      className="glass-input w-full min-w-0 rounded-xl px-3 py-1.5 text-xs"
-                    />
+                        }
+                        placeholder="周次：如 1-16 或 1-8(单),10-14"
+                        className="glass-input w-full min-w-0 rounded-xl px-3 py-1.5 text-xs"
+                      />
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-slate-600 dark:text-slate-300">
                     <span className="shrink-0">具体时间(选填，留空按节次):</span>
@@ -865,7 +1031,9 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                 type="submit"
                 className="px-5 py-2 rounded-2xl text-sm font-semibold bg-blue-500 text-white shadow-md shadow-blue-500/25"
               >
-                保存课程
+                {!editingCourse && createScope === 'single_week'
+                  ? `添加到第 ${activeWeek} 周`
+                  : '保存课程'}
               </button>
             </div>
           </div>

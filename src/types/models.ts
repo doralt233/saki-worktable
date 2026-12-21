@@ -93,6 +93,7 @@ export interface TaskItem {
   importance: ImportanceLevel;
   manualUrgency?: ImportanceLevel;
   dueAt?: string; // ISO datetime string or YYYY-MM-DDTHH:mm
+  timetableEndTime?: string; // Optional HH:mm end time when shown on timetable
   showOnTimetable?: boolean;
   remindAt?: string; // Custom exact reminder time (YYYY-MM-DDTHH:mm)
   courseId?: string;
@@ -171,6 +172,12 @@ export interface AiApiConfig {
 
 export type TaskSort = 'smart' | `${'dueAt' | 'createdAt' | 'remindAt'}-${'asc' | 'desc'}`;
 
+export interface CustomCardColorItem {
+  id: string;
+  name: string;
+  accent: string; // #RRGGBB
+}
+
 export interface AppSettings {
   memoSort?: TaskSort;
   todaySort?: TaskSort;
@@ -185,6 +192,10 @@ export interface AppSettings {
   jwxsUrl: string;
   minimizeToTray: boolean;
   showNonCurrentWeekCourses: boolean;
+  timetableRowScale?: number; // 0.9 .. 2.2 (default 1.0)
+  examCardColor?: string; // Reserved palette id for exam cards
+  memoCardColor?: string; // Reserved palette id for timetable memo cards
+  customCardColors?: CustomCardColorItem[]; // User-defined theme colors
   typography?: TypographySettings;
   ai?: AiApiConfig;
 }
@@ -217,4 +228,6 @@ export interface CourseColorToken {
   bgDark: string;
   borderDark: string;
   textDark: string;
+  surfaceLight: string;
+  surfaceDark: string;
 }

@@ -6,6 +6,7 @@ import type {
   ExamItem,
   ScheduleOverride,
   SemesterConfig,
+  TaskItem,
   TimeSlot,
 } from '@/types/models';
 
@@ -547,4 +548,254 @@ export function assignOverlapColumns(
   }
 
   return result;
+}
+
+export function normalizeTimetableRowScale(val?: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 1;
+  return Math.round(Math.min(2.2, Math.max(0.9, val)) * 100) / 100;
+}
+
+function parseClockToMinutes(hhmm?: string): number | null {
+  if (!hhmm) return null;
+  const m = hhmm.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function formatMinutesToClock(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function addMinutesToClock(hhmm: string, deltaMinutes: number): string {
+  const base = parseClockToMinutes(hhmm);
+  if (base === null) return hhmm;
+  return formatMinutesToClock(base + deltaMinutes);
+}
+
+export function resolveTaskTimetableRange(
+  task: Pick<TaskItem, 'dueAt' | 'timetableEndTime'>
+): { date: string; startTime: string; endTime: string } | null {
+  if (!task.dueAt) return null;
+  const match = task.dueAt.trim().match(/^(\d{4}-\d{2}-\d{2})[T\s]([01]?\d|2[0-3]):([0-5]\d)/);
+  if (!match) return null;
+  const date = match[1];
+  const startTime = `${match[2].padStart(2, '0')}:${match[3]}`;
+  const startMin = parseClockToMinutes(startTime)!;
+
+  const customEndMin = parseClockToMinutes(task.timetableEndTime);
+  if (customEndMin !== null && customEndMin > startMin) {
+    return {
+      date,
+      startTime,
+      endTime: formatMinutesToClock(customEndMin),
+    };
+  }
+
+  return {
+    date,
+    startTime,
+    endTime: addMinutesToClock(startTime, 30),
+  };
+}
+
+export interface TimeRangeGridFractions {
+  startRow: number;
+  endRow: number;
+  topPercent: number;
+  heightPercent: number;
+  startFraction: number;
+  endFraction: number;
+}
+
+export function computeTimeRangeGridFractions(
+  timeSlots: TimeSlot[],
+  startTime: string,
+  endTime: string
+): TimeRangeGridFractions {
+  const N = Math.max(1, timeSlots.length);
+  const startMin = parseClockToMinutes(startTime) ?? 8 * 60;
+  const rawEndMin = parseClockToMinutes(endTime);
+  const endMin = rawEndMin !== null && rawEndMin >= startMin ? rawEndMin : startMin;
+
+  if (timeSlots.length === 0) {
+    return {
+      startRow: 1,
+      endRow: 1,
+      topPercent: 0,
+      heightPercent: 36,
+      startFraction: 0,
+      endFraction: 0.36,
+    };
+  }
+
+  const slotRanges: Array<{ s: number; e: number }> = [];
+  let fallbackCursor = 8 * 60;
+  for (let i = 0; i < timeSlots.length; i++) {
+    const slot = timeSlots[i];
+    let s = parseClockToMinutes(slot.start);
+    let e = parseClockToMinutes(slot.end);
+    if (s === null) s = fallbackCursor;
+    if (e === null || e <= s) e = s + 45;
+    slotRanges.push({ s, e });
+    fallbackCursor = e + 10;
+  }
+
+  const timeToFraction = (minutes: number): number => {
+    if (minutes <= slotRanges[0].s) return 0;
+    if (minutes >= slotRanges[N - 1].e) return N;
+    for (let i = 0; i < N; i++) {
+      const { s, e } = slotRanges[i];
+      if (minutes >= s && minutes <= e) {
+        return i + (minutes - s) / Math.max(1, e - s);
+      }
+      if (i < N - 1) {
+        const nextS = slotRanges[i + 1].s;
+        if (minutes > e && minutes < nextS) {
+          return i + 1;
+        }
+      }
+    }
+    // Fallback for overlapping/non-monotonic custom slot times
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < N; i++) {
+      const mid = (slotRanges[i].s + slotRanges[i].e) / 2;
+      const diff = Math.abs(minutes - mid);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    const { s, e } = slotRanges[bestIdx];
+    const ratio = Math.max(0, Math.min(1, (minutes - s) / Math.max(1, e - s)));
+    return bestIdx + ratio;
+  };
+
+  const rawStart = timeToFraction(startMin);
+  const rawEnd = Math.max(rawStart, timeToFraction(endMin));
+  const minSpan = Math.min(0.36, N);
+
+  let startFrac = rawStart;
+  let endFrac = rawEnd;
+  if (endFrac - startFrac < minSpan) {
+    if (rawStart + minSpan <= N) {
+      startFrac = rawStart;
+      endFrac = rawStart + minSpan;
+    } else {
+      endFrac = N;
+      startFrac = Math.max(0, N - minSpan);
+    }
+  }
+
+  const startRow = Math.min(N, Math.max(1, Math.floor(startFrac) + 1));
+  const endRow = Math.min(N, Math.max(startRow, Math.ceil(endFrac)));
+  const rowCount = endRow - startRow + 1;
+  const topPercent = Math.max(
+    0,
+    Math.min(100, ((startFrac - (startRow - 1)) / rowCount) * 100)
+  );
+  const heightPercent = Math.max(
+    12,
+    Math.min(100 - topPercent, ((endFrac - startFrac) / rowCount) * 100)
+  );
+
+  return {
+    startRow,
+    endRow,
+    topPercent,
+    heightPercent,
+    startFraction: startFrac,
+    endFraction: endFrac,
+  };
+}
+
+export function groupOverlappingTimetableItems<
+  T extends { id: string; startFraction: number; endFraction: number; priority: number }
+>(items: T[]): Array<{ groupKey: string; items: T[] }> {
+  if (items.length === 0) return [];
+  const EPS = 1e-6;
+  const overlaps = (a: T, b: T) =>
+    a.startFraction < b.endFraction - EPS && b.startFraction < a.endFraction - EPS;
+
+  const visited = new Set<number>();
+  const groups: Array<{ groupKey: string; items: T[] }> = [];
+
+  for (let i = 0; i < items.length; i++) {
+    if (visited.has(i)) continue;
+    const queue = [i];
+    visited.add(i);
+    const cluster: T[] = [];
+
+    while (queue.length > 0) {
+      const idx = queue.shift()!;
+      const cur = items[idx];
+      cluster.push(cur);
+      for (let j = 0; j < items.length; j++) {
+        if (!visited.has(j) && overlaps(cur, items[j])) {
+          visited.add(j);
+          queue.push(j);
+        }
+      }
+    }
+
+    cluster.sort((a, b) => {
+      if (a.priority !== b.priority) return a.priority - b.priority;
+      if (Math.abs(a.startFraction - b.startFraction) > EPS) {
+        return a.startFraction - b.startFraction;
+      }
+      return a.id.localeCompare(b.id);
+    });
+
+    groups.push({
+      groupKey: cluster.map((item) => item.id).join('||'),
+      items: cluster,
+    });
+  }
+
+  return groups;
+}
+
+export type MemoCardDensity = 'micro' | 'compact' | 'regular';
+
+export interface MemoCardLayoutMetrics {
+  estimatedPx: number;
+  minHeightPx: number;
+  effectivePx: number;
+  density: MemoCardDensity;
+}
+
+export function getMemoCardLayoutMetrics(options: {
+  spanRows: number;
+  rowHeightPx: number;
+  rowGapPx: number;
+  heightPercent: number;
+  isMobile?: boolean;
+}): MemoCardLayoutMetrics {
+  const trackPx =
+    Math.max(1, options.spanRows) * options.rowHeightPx +
+    Math.max(0, options.spanRows - 1) * options.rowGapPx;
+  const estimatedPx = Math.round((trackPx * options.heightPercent) / 100);
+  const minHeightPx = options.isMobile ? 26 : 32;
+  const effectivePx = Math.max(estimatedPx, minHeightPx);
+  const density: MemoCardDensity = options.isMobile
+    ? effectivePx <= 32
+      ? 'micro'
+      : effectivePx <= 52
+        ? 'compact'
+        : 'regular'
+    : effectivePx <= 38
+      ? 'micro'
+      : effectivePx <= 64
+        ? 'compact'
+        : 'regular';
+
+  return {
+    estimatedPx,
+    minHeightPx,
+    effectivePx,
+    density,
+  };
 }

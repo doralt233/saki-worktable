@@ -154,6 +154,36 @@ select {
   }
 }
 
+.timetable-memo-card {
+  height: var(--memo-h);
+  min-height: var(--memo-min-h);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .timetable-memo-wrap:hover,
+  .timetable-memo-wrap:focus-within {
+    z-index: 45;
+  }
+
+  .timetable-memo-wrap:hover .timetable-memo-card,
+  .timetable-memo-wrap:focus-within .timetable-memo-card {
+    height: auto;
+    min-height: max(var(--memo-h), var(--memo-min-h));
+    overflow: visible;
+    background-color: var(--memo-hover-bg) !important;
+    box-shadow:
+      0 12px 26px -6px rgba(15, 23, 42, 0.24),
+      0 4px 10px -2px rgba(15, 23, 42, 0.14);
+  }
+
+  .dark .timetable-memo-wrap:hover .timetable-memo-card,
+  .dark .timetable-memo-wrap:focus-within .timetable-memo-card {
+    box-shadow:
+      0 14px 30px -6px rgba(0, 0, 0, 0.6),
+      0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+}
+
 /* Frosted Glass Primitives */
 .glass-panel {
   min-width: 0;

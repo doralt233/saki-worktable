@@ -1,4 +1,4 @@
-import { cleanImportedCourseName } from '@/utils/scheduleImportLabels';
+import { cleanImportedCourseName, cleanImportedTeacherName } from '@/utils/scheduleImportLabels';
 import type { AiApiConfig, TimeSlot } from '@/types/models';
 import {
   isVisionUnsupportedError,
@@ -149,6 +149,7 @@ function buildScheduleSystemPrompt(maxWeeks: number): string {
     '3. 若同一门课在不同周次/教室/时间有多次排课，必须拆为多条独立的 course 记录，确保无遗漏。',
     '4. 若原文中未出现具体作息时间表，timeSlots 可返回空数组 []。',
     '5. 逐行逐列核查每个非空课程格，尤其是周末、最下面的节次和同一格内并排的多个教学班。',
+    '6. 名称清洗：课程名去掉末尾无意义的序号、下划线编号、星号标记（如（1）、(2)、_01、*、★）及中文课名末尾单独的 A/B 分级字母（保留 C语言、法学（双语）等有区分度的名称）；教师姓名去掉末尾或中间的 *、＊、★、☆ 等标记符号，多位教师用空格或顿号分隔。',
   ].join('\n');
 }
 
@@ -174,7 +175,8 @@ export function parseScheduleJsonFromAi(
   const entries: ParsedCourseEntry[] = [];
   for (const item of rawList) {
     if (!item || typeof item !== 'object') continue;
-    const name = String(item.name || item.courseName || item.title || '').trim();
+    const rawName = String(item.name || item.courseName || item.title || '').trim();
+    const name = cleanImportedCourseName(rawName);
     if (!name) continue;
 
     const dayOfWeek = normalizeDayOfWeek(item.dayOfWeek ?? item.weekday ?? item.day);
@@ -200,7 +202,7 @@ export function parseScheduleJsonFromAi(
 
     entries.push({
       name,
-      teacher: String(item.teacher || '').trim() || '待定',
+      teacher: cleanImportedTeacherName(String(item.teacher || '')) || '待定',
       location: String(item.location || item.classroom || '').trim() || '待定教室',
       dayOfWeek,
       startSlot,

@@ -4,6 +4,9 @@ import {
   DEFAULT_AI_CONFIG,
   DEFAULT_SETTINGS,
   DEFAULT_TYPOGRAPHY,
+  normalizeCustomCardColors,
+  reassignReservedCourseColors,
+  resolveSpecialCardColors,
   WINTER_TIME_SLOTS,
 } from '@/data/sampleData';
 import { reconcileAchievementsAndStats } from '@/utils/celebration';
@@ -102,9 +105,19 @@ function makeTimetableId(): string {
  * to the multi-timetable schema without losing existing courses or user data.
  */
 export function normalizeAppState(raw: AppState): AppState {
+  const customCardColors = normalizeCustomCardColors(
+    raw.settings?.customCardColors
+  );
+  const { examColorId, memoColorId } = resolveSpecialCardColors({
+    ...raw.settings,
+    customCardColors,
+  });
   const settings = {
     ...DEFAULT_SETTINGS,
     ...raw.settings,
+    customCardColors,
+    examCardColor: examColorId,
+    memoCardColor: memoColorId,
     typography: normalizeTypography(raw.settings?.typography),
     ai: normalizeAiConfig(raw.settings?.ai),
   };
@@ -115,7 +128,10 @@ export function normalizeAppState(raw: AppState): AppState {
           id: tt.id || `tt-migrated-${idx + 1}`,
           name: tt.name || `课表 ${idx + 1}`,
           semester: tt.semester ?? raw.semester,
-          courses: Array.isArray(tt.courses) ? tt.courses : [],
+          courses: reassignReservedCourseColors(
+            Array.isArray(tt.courses) ? tt.courses : [],
+            settings
+          ),
           schedules: Array.isArray(tt.schedules) ? tt.schedules : [],
           overrides: Array.isArray(tt.overrides) ? tt.overrides : [],
           daySwaps: Array.isArray(tt.daySwaps) ? tt.daySwaps : [],
@@ -127,7 +143,10 @@ export function normalizeAppState(raw: AppState): AppState {
             id: 'tt-default',
             name: '主课表',
             semester: raw.semester,
-            courses: Array.isArray(raw.courses) ? raw.courses : [],
+            courses: reassignReservedCourseColors(
+              Array.isArray(raw.courses) ? raw.courses : [],
+              settings
+            ),
             schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
             overrides: Array.isArray(raw.overrides) ? raw.overrides : [],
             daySwaps: Array.isArray(raw.daySwaps) ? raw.daySwaps : [],

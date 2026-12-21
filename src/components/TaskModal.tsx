@@ -8,6 +8,7 @@ import { summarizeMemoWithAi } from '@/services/aiMemoService';
 import { formatLeadMinutesLabel } from '@/services/reminderScheduler';
 import { parseNoticesText, type ParsedNoticeDraft } from '@/utils/noticeParser';
 import { normalizeAiConfig } from '@/utils/timetableProfiles';
+import { addMinutesToClock } from '@/utils/scheduleResolver';
 
 interface TaskModalProps {
   open: boolean;
@@ -48,6 +49,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [importance, setImportance] = useState<ImportanceLevel>(2);
   const [manualUrgency, setManualUrgency] = useState<ImportanceLevel>(1);
   const [showOnTimetable, setShowOnTimetable] = useState(false);
+  const [timetableEndTime, setTimetableEndTime] = useState('');
   const [dueAt, setDueAt] = useState('');
   const [remindAt, setRemindAt] = useState('');
   const [courseId, setCourseId] = useState('');
@@ -148,6 +150,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       return;
     }
     setShowOnTimetable(editingTask?.showOnTimetable === true);
+    setTimetableEndTime(editingTask?.timetableEndTime || '');
     if (editingTask) {
       setTitle(editingTask.title);
       setDescription(editingTask.description || '');
@@ -251,6 +254,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       importance,
       manualUrgency: dueAt ? undefined : manualUrgency,
       dueAt: dueAt || undefined,
+      timetableEndTime:
+        showOnTimetable && timetableEndTime.trim()
+          ? timetableEndTime.trim()
+          : undefined,
       showOnTimetable,
       remindAt: remindAt || undefined,
       courseId: courseId || undefined,
@@ -278,11 +285,79 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       subtitle="支持语音 / AI 一句话智能填表，重要度与截止时间将共同决定排序与提醒"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <label className="flex items-center gap-2 rounded-xl bg-blue-500/10 p-3 text-sm">
-          <input type="checkbox" checked={showOnTimetable} onChange={event => setShowOnTimetable(event.target.checked)} />
-          添加到课表
-          <span className="text-xs text-slate-500 dark:text-slate-400">使用截止日期和时间</span>
-        </label>
+        <div className="rounded-xl bg-blue-500/10 p-3 space-y-2.5">
+          <label className="flex flex-wrap items-center gap-2 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showOnTimetable}
+              onChange={(event) => {
+                const next = event.target.checked;
+                setShowOnTimetable(next);
+                if (next && !timetableEndTime && dueAt && dueAt.length >= 16) {
+                  setTimetableEndTime(addMinutesToClock(dueAt.slice(11, 16), 30));
+                }
+              }}
+            />
+            <span className="font-medium">添加到课表</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              按起止时间百分比占用课表网格
+            </span>
+          </label>
+          {showOnTimetable && (
+            <div className="space-y-2 pt-1.5 border-t border-blue-500/15 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-slate-600 dark:text-slate-300 shrink-0">
+                  开始时间取自下方时间，课表结束时间：
+                </span>
+                <input
+                  type="time"
+                  value={timetableEndTime}
+                  onChange={(e) => setTimetableEndTime(e.target.value)}
+                  aria-label="课表结束时间"
+                  className="glass-input rounded-xl px-2.5 py-1 text-xs"
+                />
+                {timetableEndTime && (
+                  <button
+                    type="button"
+                    onClick={() => setTimetableEndTime('')}
+                    className="text-slate-500 hover:text-rose-500"
+                  >
+                    重置默认30分
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-slate-500 dark:text-slate-400">快捷时长：</span>
+                {([
+                  [15, '+15分'],
+                  [30, '+30分'],
+                  [45, '+45分'],
+                  [60, '+1小时'],
+                  [120, '+2小时'],
+                ] as const).map(([mins, label]) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => {
+                      let baseClock = dueAt && dueAt.length >= 16 ? dueAt.slice(11, 16) : '';
+                      if (!baseClock) {
+                        const now = new Date();
+                        now.setMinutes(0, 0, 0);
+                        const local = toLocalDateTimeInput(now);
+                        setDueAt(local);
+                        baseClock = local.slice(11, 16);
+                      }
+                      setTimetableEndTime(addMinutesToClock(baseClock, mins));
+                    }}
+                    className="px-2 py-0.5 rounded-lg bg-white/70 dark:bg-white/10 hover:bg-blue-500 hover:text-white border border-blue-500/20 text-[11px] font-medium transition-colors"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         {!editingTask && (
           <div className="p-3 rounded-2xl bg-indigo-500/8 dark:bg-indigo-500/12 border border-indigo-500/20 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
@@ -431,7 +506,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="min-w-0">
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-              截止时间 DDL（自动计算紧急度）
+              {showOnTimetable
+                ? '开始 / 截止时间（课表显示起点）'
+                : '截止时间 DDL（自动计算紧急度）'}
             </label>
             <input
               type="datetime-local"

@@ -4,7 +4,9 @@ import type {
   AiProviderPreset,
   AppSettings,
   AppState,
+  Course,
   CourseColorToken,
+  CustomCardColorItem,
   TimeSlot,
   TimetableProfile,
   TypographySettings,
@@ -21,6 +23,8 @@ export const COURSE_COLOR_PALETTE: CourseColorToken[] = [
     bgDark: 'rgba(10, 132, 255, 0.22)',
     borderDark: 'rgba(64, 156, 255, 0.35)',
     textDark: '#8ECAFF',
+    surfaceLight: '#EDF5FF',
+    surfaceDark: '#132238',
   },
   {
     id: 'indigo',
@@ -32,6 +36,8 @@ export const COURSE_COLOR_PALETTE: CourseColorToken[] = [
     bgDark: 'rgba(94, 92, 230, 0.24)',
     borderDark: 'rgba(125, 122, 255, 0.36)',
     textDark: '#B5B4FF',
+    surfaceLight: '#F1F0FE',
+    surfaceDark: '#1B1A38',
   },
   {
     id: 'mint',
@@ -43,6 +49,8 @@ export const COURSE_COLOR_PALETTE: CourseColorToken[] = [
     bgDark: 'rgba(48, 209, 88, 0.2)',
     borderDark: 'rgba(48, 209, 88, 0.34)',
     textDark: '#87F0A1',
+    surfaceLight: '#ECFAF0',
+    surfaceDark: '#13291B',
   },
   {
     id: 'amber',
@@ -54,6 +62,8 @@ export const COURSE_COLOR_PALETTE: CourseColorToken[] = [
     bgDark: 'rgba(255, 159, 10, 0.22)',
     borderDark: 'rgba(255, 179, 64, 0.35)',
     textDark: '#FFC875',
+    surfaceLight: '#FFF5E6',
+    surfaceDark: '#2A1F10',
   },
   {
     id: 'rose',
@@ -65,6 +75,8 @@ export const COURSE_COLOR_PALETTE: CourseColorToken[] = [
     bgDark: 'rgba(255, 55, 95, 0.22)',
     borderDark: 'rgba(255, 100, 130, 0.35)',
     textDark: '#FF9EB0',
+    surfaceLight: '#FFF0F3',
+    surfaceDark: '#2D141C',
   },
   {
     id: 'teal',
@@ -76,6 +88,8 @@ export const COURSE_COLOR_PALETTE: CourseColorToken[] = [
     bgDark: 'rgba(100, 210, 255, 0.2)',
     borderDark: 'rgba(100, 210, 255, 0.34)',
     textDark: '#8CE5FF',
+    surfaceLight: '#EAFBF9',
+    surfaceDark: '#122929',
   },
   {
     id: 'violet',
@@ -87,6 +101,8 @@ export const COURSE_COLOR_PALETTE: CourseColorToken[] = [
     bgDark: 'rgba(191, 90, 242, 0.22)',
     borderDark: 'rgba(218, 143, 255, 0.35)',
     textDark: '#DFAAFF',
+    surfaceLight: '#F6EEFE',
+    surfaceDark: '#251735',
   },
   {
     id: 'gold',
@@ -98,13 +114,342 @@ export const COURSE_COLOR_PALETTE: CourseColorToken[] = [
     bgDark: 'rgba(255, 214, 10, 0.19)',
     borderDark: 'rgba(255, 214, 10, 0.34)',
     textDark: '#FFE478',
+    surfaceLight: '#FFF9E5',
+    surfaceDark: '#2B230D',
+  },
+  {
+    id: 'cyan',
+    name: '冰川青',
+    accent: '#06B6D4',
+    bgLight: 'rgba(6, 182, 212, 0.18)',
+    borderLight: 'rgba(8, 145, 178, 0.44)',
+    textLight: '#155E75',
+    bgDark: 'rgba(34, 211, 238, 0.2)',
+    borderDark: 'rgba(34, 211, 238, 0.34)',
+    textDark: '#7AEBFF',
+    surfaceLight: '#E8FAFE',
+    surfaceDark: '#102730',
+  },
+  {
+    id: 'emerald',
+    name: '翡翠绿',
+    accent: '#10B981',
+    bgLight: 'rgba(16, 185, 129, 0.18)',
+    borderLight: 'rgba(5, 150, 105, 0.44)',
+    textLight: '#065F46',
+    bgDark: 'rgba(52, 211, 153, 0.2)',
+    borderDark: 'rgba(52, 211, 153, 0.34)',
+    textDark: '#6EE7B7',
+    surfaceLight: '#EAFBF5',
+    surfaceDark: '#102921',
+  },
+  {
+    id: 'lime',
+    name: '青柠绿',
+    accent: '#65A30D',
+    bgLight: 'rgba(132, 204, 22, 0.2)',
+    borderLight: 'rgba(101, 163, 13, 0.46)',
+    textLight: '#365314',
+    bgDark: 'rgba(163, 230, 53, 0.19)',
+    borderDark: 'rgba(163, 230, 53, 0.34)',
+    textDark: '#C9F578',
+    surfaceLight: '#F3FBE6',
+    surfaceDark: '#1D290F',
+  },
+  {
+    id: 'coral',
+    name: '霞光橘',
+    accent: '#F97316',
+    bgLight: 'rgba(249, 115, 22, 0.18)',
+    borderLight: 'rgba(234, 88, 12, 0.44)',
+    textLight: '#9A3412',
+    bgDark: 'rgba(251, 146, 60, 0.22)',
+    borderDark: 'rgba(251, 146, 60, 0.35)',
+    textDark: '#FDBA74',
+    surfaceLight: '#FFF2E8',
+    surfaceDark: '#2C1B11',
+  },
+  {
+    id: 'pink',
+    name: '樱花粉',
+    accent: '#EC4899',
+    bgLight: 'rgba(236, 72, 153, 0.17)',
+    borderLight: 'rgba(219, 39, 119, 0.42)',
+    textLight: '#831843',
+    bgDark: 'rgba(244, 114, 182, 0.22)',
+    borderDark: 'rgba(244, 114, 182, 0.35)',
+    textDark: '#F9A8D4',
+    surfaceLight: '#FEF0F7',
+    surfaceDark: '#2C1524',
+  },
+  {
+    id: 'fuchsia',
+    name: '莓果紫',
+    accent: '#D946EF',
+    bgLight: 'rgba(217, 70, 239, 0.17)',
+    borderLight: 'rgba(192, 38, 211, 0.42)',
+    textLight: '#701A75',
+    bgDark: 'rgba(232, 121, 249, 0.22)',
+    borderDark: 'rgba(232, 121, 249, 0.35)',
+    textDark: '#F0ABFC',
+    surfaceLight: '#FCF0FE',
+    surfaceDark: '#291530',
+  },
+  {
+    id: 'cobalt',
+    name: '钴蓝',
+    accent: '#2563EB',
+    bgLight: 'rgba(37, 99, 235, 0.18)',
+    borderLight: 'rgba(29, 78, 216, 0.44)',
+    textLight: '#1E3A8A',
+    bgDark: 'rgba(96, 165, 250, 0.22)',
+    borderDark: 'rgba(96, 165, 250, 0.35)',
+    textDark: '#93C5FD',
+    surfaceLight: '#EEF3FF',
+    surfaceDark: '#131F3B',
+  },
+  {
+    id: 'slate',
+    name: '雾凇灰',
+    accent: '#64748B',
+    bgLight: 'rgba(100, 116, 139, 0.18)',
+    borderLight: 'rgba(71, 85, 105, 0.44)',
+    textLight: '#334155',
+    bgDark: 'rgba(148, 163, 184, 0.22)',
+    borderDark: 'rgba(148, 163, 184, 0.36)',
+    textDark: '#CBD5E1',
+    surfaceLight: '#F1F5F9',
+    surfaceDark: '#1E2530',
   },
 ];
 
-export function getCourseColorToken(colorId?: string): CourseColorToken {
+export const DEFAULT_EXAM_COLOR_ID = 'rose';
+export const DEFAULT_MEMO_COLOR_ID = 'amber';
+export const MAX_CUSTOM_CARD_COLORS = 24;
+
+export type CardColorSettings = Pick<
+  AppSettings,
+  'examCardColor' | 'memoCardColor' | 'customCardColors'
+>;
+
+export function normalizeHexColor(raw?: string): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const m3 = trimmed.match(/^#?([0-9a-fA-F]{3})$/);
+  if (m3) {
+    const [r, g, b] = m3[1].split('');
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  const m6 = trimmed.match(/^#?([0-9a-fA-F]{6})$/);
+  if (m6) {
+    return `#${m6[1]}`.toUpperCase();
+  }
+  return null;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
   return (
-    COURSE_COLOR_PALETTE.find((c) => c.id === colorId) ?? COURSE_COLOR_PALETTE[0]
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
   );
+}
+
+function mixHex(hexA: string, hexB: string, ratioB: number): string {
+  const [r1, g1, b1] = hexToRgb(hexA);
+  const [r2, g2, b2] = hexToRgb(hexB);
+  const t = Math.max(0, Math.min(1, ratioB));
+  return rgbToHex(
+    r1 + (r2 - r1) * t,
+    g1 + (g2 - g1) * t,
+    b1 + (b2 - b1) * t
+  );
+}
+
+export function normalizeCustomCardColors(
+  raw?: CustomCardColorItem[]
+): CustomCardColorItem[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: CustomCardColorItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    const accent = normalizeHexColor(item.accent);
+    if (!id || !accent || seen.has(id)) continue;
+    seen.add(id);
+    const name =
+      typeof item.name === 'string' && item.name.trim()
+        ? item.name.trim().slice(0, 16)
+        : accent;
+    result.push({ id, name, accent });
+    if (result.length >= MAX_CUSTOM_CARD_COLORS) break;
+  }
+  return result;
+}
+
+export function buildCustomColorToken(item: CustomCardColorItem): CourseColorToken {
+  const accent = normalizeHexColor(item.accent) ?? '#0EA5E9';
+  const [r, g, b] = hexToRgb(accent);
+  const name = item.name?.trim() || accent;
+  return {
+    id: item.id,
+    name,
+    accent,
+    bgLight: `rgba(${r}, ${g}, ${b}, 0.18)`,
+    borderLight: `rgba(${r}, ${g}, ${b}, 0.44)`,
+    textLight: mixHex(accent, '#0F172A', 0.52),
+    bgDark: `rgba(${r}, ${g}, ${b}, 0.24)`,
+    borderDark: `rgba(${r}, ${g}, ${b}, 0.40)`,
+    textDark: mixHex(accent, '#FFFFFF', 0.56),
+    surfaceLight: mixHex(accent, '#FFFFFF', 0.88),
+    surfaceDark: mixHex(accent, '#0F172A', 0.8),
+  };
+}
+
+export function getAllCardColors(
+  settings?: Pick<AppSettings, 'customCardColors'>
+): CourseColorToken[] {
+  const custom = normalizeCustomCardColors(settings?.customCardColors).map(
+    buildCustomColorToken
+  );
+  return [...COURSE_COLOR_PALETTE, ...custom];
+}
+
+export function getCourseColorToken(
+  colorId?: string,
+  settings?: CardColorSettings
+): CourseColorToken {
+  const all = getAllCardColors(settings);
+  const found = all.find((c) => c.id === colorId);
+  if (found) return found;
+  const rawHex = normalizeHexColor(colorId);
+  if (rawHex) {
+    return buildCustomColorToken({ id: colorId!, name: rawHex, accent: rawHex });
+  }
+  return COURSE_COLOR_PALETTE[0];
+}
+
+export function resolveSpecialCardColors(
+  settings?: CardColorSettings
+): { examColorId: string; memoColorId: string } {
+  const all = getAllCardColors(settings);
+  const validIds = new Set(all.map((c) => c.id));
+  const examColorId =
+    settings?.examCardColor && validIds.has(settings.examCardColor)
+      ? settings.examCardColor
+      : DEFAULT_EXAM_COLOR_ID;
+  let memoColorId =
+    settings?.memoCardColor && validIds.has(settings.memoCardColor)
+      ? settings.memoCardColor
+      : DEFAULT_MEMO_COLOR_ID;
+  if (memoColorId === examColorId) {
+    const preferredFallback = ['amber', 'gold', 'rose'].find(
+      (id) => id !== examColorId && validIds.has(id)
+    );
+    memoColorId =
+      preferredFallback ??
+      all.find((c) => c.id !== examColorId)?.id ??
+      DEFAULT_MEMO_COLOR_ID;
+  }
+  return { examColorId, memoColorId };
+}
+
+export function getExamColorToken(settings?: CardColorSettings): CourseColorToken {
+  return getCourseColorToken(
+    resolveSpecialCardColors(settings).examColorId,
+    settings
+  );
+}
+
+export function getMemoColorToken(settings?: CardColorSettings): CourseColorToken {
+  return getCourseColorToken(
+    resolveSpecialCardColors(settings).memoColorId,
+    settings
+  );
+}
+
+export function getAvailableCourseColors(
+  settings?: CardColorSettings
+): CourseColorToken[] {
+  const { examColorId, memoColorId } = resolveSpecialCardColors(settings);
+  return getAllCardColors(settings).filter(
+    (c) => c.id !== examColorId && c.id !== memoColorId
+  );
+}
+
+export function pickNextCourseColor(
+  index: number,
+  settings?: CardColorSettings
+): CourseColorToken {
+  const available = getAvailableCourseColors(settings);
+  const safeIndex = Math.abs(Math.floor(index)) % available.length;
+  return available[safeIndex];
+}
+
+export function resolveCourseColorToken(
+  colorId?: string,
+  settings?: CardColorSettings
+): CourseColorToken {
+  const available = getAvailableCourseColors(settings);
+  const found = available.find((c) => c.id === colorId);
+  return found ?? available[0];
+}
+
+export function reassignReservedCourseColors(
+  courses: Course[],
+  settings?: CardColorSettings
+): Course[] {
+  const all = getAllCardColors(settings);
+  const validIds = new Set(all.map((c) => c.id));
+  const { examColorId, memoColorId } = resolveSpecialCardColors(settings);
+  const isInvalidOrReserved = (colorId: string) =>
+    colorId === examColorId ||
+    colorId === memoColorId ||
+    (colorId.startsWith('custom-') && !validIds.has(colorId));
+
+  const hasConflict = courses.some((c) => isInvalidOrReserved(c.color));
+  if (!hasConflict) return courses;
+
+  const available = getAvailableCourseColors(settings);
+  const counts = new Map<string, number>();
+  for (const token of available) {
+    counts.set(token.id, 0);
+  }
+  for (const course of courses) {
+    if (counts.has(course.color)) {
+      counts.set(course.color, (counts.get(course.color) ?? 0) + 1);
+    }
+  }
+
+  return courses.map((course) => {
+    if (!isInvalidOrReserved(course.color)) {
+      return course;
+    }
+    let best = available[0].id;
+    let bestCount = Infinity;
+    for (const token of available) {
+      const count = counts.get(token.id) ?? 0;
+      if (count < bestCount) {
+        bestCount = count;
+        best = token.id;
+      }
+    }
+    counts.set(best, (counts.get(best) ?? 0) + 1);
+    return { ...course, color: best };
+  });
 }
 
 export const TCU_TIME_SLOTS: TimeSlot[] = [
@@ -399,6 +744,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   jwxsUrl: 'https://jwxs.tcu.edu.cn/',
   minimizeToTray: true,
   showNonCurrentWeekCourses: true,
+  timetableRowScale: 1,
+  examCardColor: DEFAULT_EXAM_COLOR_ID,
+  memoCardColor: DEFAULT_MEMO_COLOR_ID,
+  customCardColors: [],
   typography: { ...DEFAULT_TYPOGRAPHY, customFonts: [] },
   ai: { ...DEFAULT_AI_CONFIG },
 };
@@ -512,7 +861,7 @@ export function createSampleState(now = new Date()): AppState {
       id: 'c-arch',
       name: '计算机组成原理',
       teacher: '陈志强',
-      color: 'amber',
+      color: 'cobalt',
       credit: 3.5,
       source: 'tcu_import' as const,
       isSample: true,

@@ -617,6 +617,19 @@ export async function testAiConnection(
   }
 }
 
+function cleanMemoTitle(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const cleaned = trimmed
+    .replace(/^(?:[【\[]\s*(?:通知|公告|提醒|转发|群通知)\s*[】\]]\s*)+/, '')
+    .replace(/^(?:(?:[0-9０-９]+[.、)）]|[（(]\s*[0-9０-９]+\s*[）)]|[一二三四五六七八九十]+、)\s*)+/, '')
+    .replace(/[*＊★☆]+/g, '')
+    .replace(/(?:\s*(?:[_＿]\s*[0-9０-９]{1,3}|[（(]\s*[0-9０-９]+\s*[）)]))+$/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return cleaned || trimmed;
+}
+
 export async function summarizeMemoWithAi(
   rawInput: string,
   options: {
@@ -648,11 +661,14 @@ export async function summarizeMemoWithAi(
     `当前本地时间：${nowStr}${academicWeek ? `，当前教学周：第 ${academicWeek} 周` : ''}。`,
     `用户课表已有课程：${courseListStr}。`,
     '请严格只输出纯 JSON（不要输出解释或多余文本，字符串内如需引用请用中文引号“”避免破坏 JSON 转义），格式为：',
-    '{"items":[{"title":"简明标题(<=24字)","summary":"精炼摘要(<=100字)","dueAt":"YYYY-MM-DDTHH:mm或空字符串","remindAt":"YYYY-MM-DDTHH:mm或空字符串","location":"具体地点或空字符串","subtasks":["具体待办1","具体待办2"],"importance":2,"tags":["标签"],"courseName":"匹配的已有课程名或空字符串","kind":"deadline|event|general"}]}',
+    '{"items":[{"title":"极简标题(4~14字)","summary":"精炼摘要(<=100字)","dueAt":"YYYY-MM-DDTHH:mm或空字符串","remindAt":"YYYY-MM-DDTHH:mm或空字符串","location":"具体地点或空字符串","subtasks":["具体待办1","具体待办2"],"importance":2,"tags":["标签"],"courseName":"匹配的已有课程名或空字符串","kind":"deadline|event|general"}]}',
     '规则：',
-    '1. 相对日期（如今天/明天/后天/本周五/下周三）请结合当前本地时间精确换算为 YYYY-MM-DDTHH:mm。',
-    '2. 明确提取地点与拆解出的具体行动清单 subtasks（没有则给 []）。',
-    '3. 若一段长通知包含多个独立日期节点（例如报名、查看录取、岗前培训、正式活动等不同日期时间），请拆分为多条按时间先后排列的 item，并将配套要求（如报名方式、注意事项）归入对应阶段。',
+    '1. 标题极简：title 控制在 4~14 字，直接提炼「核心事件+动作」（如“南宁马拉松志愿者报名”“马拉松岗前培训”“操作系统期中复习”）；去掉“关于”“的通知”“全体同学”“预计”“请各班”等公文套话，去掉序号前缀（如 1.、（1）、一、）、课程名后的无用序号符号（如（1）、(2)、_01）以及人名/教师名后的 *、＊、★、☆ 等标记符号。',
+    '2. 时间精确：相对日期（今天/明天/后天/本周五/下周三）结合当前本地时间精确换算为 YYYY-MM-DDTHH:mm；原文给出“月日（星期）”时结合星期信息定位正确年份。',
+    '3. 时间区间与缺省：遇时间区间（如 10:40-11:40、5:30-14:00），活动/会议/培训（kind="event"）的 dueAt 填开始时间，提交/报名截止类（kind="deadline"）填关键开始或截止时刻，并将完整时间段写入 summary；仅有日期无具体时刻时，deadline 填当日 23:59，event 填 09:00；原文未提及时间时 dueAt 必须为 ""，禁止编造。',
+    '4. 提醒时间：remindAt 必须早于 dueAt（如提前 30~60 分钟或前一天）；原文无明确提醒要求时填 "" 由系统自动推荐，禁止晚于 dueAt。',
+    '5. 待办与地点：明确提取地点与具体行动清单 subtasks（没有则给 []），去掉人名后的 * 等无用符号。',
+    '6. 多阶段拆分：若长通知包含多个独立日期节点（例如报名、查看录取、岗前培训、正式活动等），请拆分为多条按时间先后排列的 item，每条严格对应各自的时间、地点与要求，不得串台。',
   ].join('\n');
 
   const { json: rawJson, modelUsed } = await requestAiJsonCompletion(
@@ -679,7 +695,7 @@ export async function summarizeMemoWithAi(
   }
 
   const drafts: ParsedNoticeDraft[] = rawItems.map((item, idx) => {
-    const title = String(item.title || '').trim() || '智能备忘事项';
+    const title = cleanMemoTitle(String(item.title || '')) || '智能备忘事项';
     const description =
       String(item.summary || item.description || '').trim() || cleanInput;
     const location = String(item.location || '').trim() || undefined;
@@ -693,7 +709,11 @@ export async function summarizeMemoWithAi(
     const kind: ParsedNoticeDraft['kind'] =
       kindRaw === 'deadline' || kindRaw === 'event' ? kindRaw : 'general';
     const parsedDue = parseLocalDateTimeInput(item.dueAt);
-    const parsedRemind = parseLocalDateTimeInput(item.remindAt);
+    const rawParsedRemind = parseLocalDateTimeInput(item.remindAt);
+    const parsedRemind =
+      rawParsedRemind && parsedDue && rawParsedRemind.getTime() > parsedDue.getTime()
+        ? null
+        : rawParsedRemind;
 
     const rec = computeRecommendedReminders(parsedDue, kind, now);
     const finalDueAt = parsedDue ? rec.dueAt : undefined;

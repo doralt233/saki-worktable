@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { GlassDialog } from '@/components/GlassDialog';
 import { useApp } from '@/context/AppContext';
-import { COURSE_COLOR_PALETTE } from '@/data/sampleData';
+import { pickNextCourseColor } from '@/data/sampleData';
 import {
   parseExtractedPayloadWithAi,
   parseScheduleFileWithAi,
@@ -599,8 +599,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose }) => {
       const courseName = row.name.trim();
       let course = courseMap.get(courseName);
       if (!course) {
-        const colorToken =
-          COURSE_COLOR_PALETTE[courseMap.size % COURSE_COLOR_PALETTE.length];
+        const colorToken = pickNextCourseColor(courseMap.size, state.settings);
         course = {
           id: `c-imp-${stamp}-${courseMap.size}`,
           name: courseName,

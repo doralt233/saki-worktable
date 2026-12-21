@@ -27,6 +27,9 @@ import {
   createEmptyState,
   createSampleState,
   DEFAULT_TYPOGRAPHY,
+  normalizeCustomCardColors,
+  reassignReservedCourseColors,
+  resolveSpecialCardColors,
 } from '@/data/sampleData';
 import {
   deleteCustomFontBinary,
@@ -1081,10 +1084,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setState((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, ...patch },
-    }));
+    setState((prev) => {
+      const mergedSettings = { ...prev.settings, ...patch };
+      if (
+        patch.examCardColor === undefined &&
+        patch.memoCardColor === undefined &&
+        patch.customCardColors === undefined
+      ) {
+        return {
+          ...prev,
+          settings: mergedSettings,
+        };
+      }
+      const customCardColors = normalizeCustomCardColors(
+        mergedSettings.customCardColors
+      );
+      const { examColorId, memoColorId } = resolveSpecialCardColors({
+        ...mergedSettings,
+        customCardColors,
+      });
+      const nextSettings: AppSettings = {
+        ...mergedSettings,
+        customCardColors,
+        examCardColor: examColorId,
+        memoCardColor: memoColorId,
+      };
+      const nextCourses = reassignReservedCourseColors(prev.courses, nextSettings);
+      const nextTimetables = prev.timetables?.map((tt) => ({
+        ...tt,
+        courses: reassignReservedCourseColors(tt.courses, nextSettings),
+      }));
+      return {
+        ...prev,
+        settings: nextSettings,
+        courses: nextCourses,
+        ...(nextTimetables ? { timetables: nextTimetables } : {}),
+      };
+    });
   }, []);
 
   const replaceFullState = useCallback(

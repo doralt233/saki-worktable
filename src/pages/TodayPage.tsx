@@ -11,7 +11,10 @@ import {
   User,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { getCourseColorToken } from '@/data/sampleData';
+import {
+  getExamColorToken,
+  resolveCourseColorToken,
+} from '@/data/sampleData';
 import {
   formatSlotRangeLabel,
   formatYMD,
@@ -169,31 +172,49 @@ export const TodayPage: React.FC = () => {
         </div>
 
         {/* Upcoming Exams Countdown */}
-        {upcomingExams.length > 0 && (
-          <div className="flex flex-wrap gap-2.5">
-            {upcomingExams.map(({ exam, diffDays }) => (
-              <button
-                key={exam.id}
-                type="button"
-                onClick={() => setActiveTab('timetable')}
-                className="glass-card rounded-2xl px-3.5 py-2.5 text-left flex items-center gap-3 hover:scale-[1.01]"
-              >
-                <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
-                  <GraduationCap className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-[0.8125rem] font-semibold line-clamp-1 max-w-[170px]">
-                    {exam.title}
+        {upcomingExams.length > 0 && (() => {
+          const examColor = getExamColorToken(state.settings);
+          return (
+            <div className="flex flex-wrap gap-2.5">
+              {upcomingExams.map(({ exam, diffDays }) => (
+                <button
+                  key={exam.id}
+                  type="button"
+                  onClick={() => setActiveTab('timetable')}
+                  className="glass-card rounded-2xl px-3.5 py-2.5 text-left flex items-center gap-3 hover:scale-[1.01]"
+                >
+                  <div
+                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: isDark ? examColor.bgDark : examColor.bgLight,
+                      color: isDark ? examColor.textDark : examColor.textLight,
+                    }}
+                  >
+                    <GraduationCap className="w-4 h-4" />
                   </div>
-                  <div className="text-xs text-rose-600 dark:text-rose-300 font-semibold">
-                    {diffDays === 0 ? '今天开考' : `倒计时 ${diffDays} 天`} ·{' '}
-                    {exam.startTime}
+                  <div>
+                    <div className="text-[0.8125rem] font-semibold line-clamp-1 max-w-[190px]">
+                      {exam.title}
+                    </div>
+                    <div
+                      className="text-xs font-semibold"
+                      style={{ color: isDark ? examColor.textDark : examColor.textLight }}
+                    >
+                      {diffDays === 0 ? '今天开考' : `倒计时 ${diffDays} 天`} ·{' '}
+                      {exam.startTime}
+                    </div>
+                    {(exam.location || exam.seatNumber) && (
+                      <div className="text-[0.6875rem] text-slate-600 dark:text-slate-300 line-clamp-1 max-w-[190px] mt-0.5">
+                        {exam.location}
+                        {exam.seatNumber ? ` · 座位 ${exam.seatNumber}` : ''}
+                      </div>
+                    )}
                   </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
       </header>
 
       {/* Main 2-Column Split */}
@@ -241,7 +262,7 @@ export const TodayPage: React.FC = () => {
                         100
                     )
                   : 0;
-                const token = getCourseColorToken(session.course.color);
+                const token = resolveCourseColorToken(session.course.color, state.settings);
 
                 return (
                   <div
