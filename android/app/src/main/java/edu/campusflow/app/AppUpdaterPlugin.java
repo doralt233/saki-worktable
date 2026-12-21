@@ -13,6 +13,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -20,6 +21,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -36,9 +38,10 @@ public class AppUpdaterPlugin extends Plugin {
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 20000;
     private static final String USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36 SakiWorktable/2.3.1";
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36 SakiWorktable/2.4.1";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService fetchExecutor = Executors.newCachedThreadPool();
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private final AtomicBoolean downloading = new AtomicBoolean(false);
 
@@ -288,6 +291,106 @@ public class AppUpdaterPlugin extends Plugin {
     public void cancelDownload(PluginCall call) {
         cancelled.set(true);
         call.resolve();
+    }
+
+    @PluginMethod
+    public void fetchText(PluginCall call) {
+        String startUrl = call.getString("url", "").trim();
+        if (!startUrl.startsWith("http://") && !startUrl.startsWith("https://")) {
+            JSObject bad = new JSObject();
+            bad.put("status", 0);
+            bad.put("body", "");
+            bad.put("error", "Invalid URL");
+            call.resolve(bad);
+            return;
+        }
+        int requestedTimeout = call.getInt("timeoutMs", 5000);
+        int timeoutMs = Math.max(1500, Math.min(20000, requestedTimeout));
+        String accept = call.getString("accept", "application/json, text/plain, */*");
+
+        fetchExecutor.execute(() -> {
+            HttpURLConnection conn = null;
+            JSObject res = new JSObject();
+            try {
+                String current = startUrl;
+                int code = 0;
+                for (int i = 0; i <= MAX_REDIRECTS; i++) {
+                    URL url = new URL(current);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setUseCaches(false);
+                    conn.setConnectTimeout(timeoutMs);
+                    conn.setReadTimeout(timeoutMs);
+                    conn.setRequestProperty("User-Agent", USER_AGENT);
+                    conn.setRequestProperty("Accept", accept);
+                    conn.setRequestProperty("Cache-Control", "no-cache, no-store");
+                    conn.setRequestProperty("Pragma", "no-cache");
+                    code = conn.getResponseCode();
+                    if (code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == HttpURLConnection.HTTP_SEE_OTHER
+                        || code == 307
+                        || code == 308) {
+                        String location = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        conn = null;
+                        if (location == null || location.trim().isEmpty()) {
+                            res.put("status", 0);
+                            res.put("body", "");
+                            res.put("error", "Redirect without Location header");
+                            call.resolve(res);
+                            return;
+                        }
+                        current = new URL(url, location).toString();
+                        continue;
+                    }
+                    break;
+                }
+
+                if (conn == null) {
+                    res.put("status", 0);
+                    res.put("body", "");
+                    res.put("error", "Too many redirects");
+                    call.resolve(res);
+                    return;
+                }
+
+                InputStream stream = (code >= 200 && code < 400)
+                    ? conn.getInputStream()
+                    : conn.getErrorStream();
+                String body = "";
+                if (stream != null) {
+                    final int maxBytes = 256 * 1024;
+                    try (InputStream in = new BufferedInputStream(stream);
+                         ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                        byte[] buf = new byte[4096];
+                        int total = 0;
+                        int read;
+                        while ((read = in.read(buf)) != -1) {
+                            int toWrite = Math.min(read, maxBytes - total);
+                            if (toWrite > 0) {
+                                out.write(buf, 0, toWrite);
+                                total += toWrite;
+                            }
+                            if (total >= maxBytes) break;
+                        }
+                        body = out.toString(StandardCharsets.UTF_8.name());
+                    }
+                }
+                res.put("status", code);
+                res.put("body", body);
+                call.resolve(res);
+            } catch (Exception err) {
+                res.put("status", 0);
+                res.put("body", "");
+                res.put("error", err.getMessage() != null ? err.getMessage() : "Network error");
+                call.resolve(res);
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        });
     }
 
     @PluginMethod

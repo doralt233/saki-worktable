@@ -1,27 +1,27 @@
 {
-  "version": "v2.4",
-  "name": "小祥工作表 V2.4（周课表与自定义主题色升级）",
-  "publishedAt": "2026-12-21T04:52:30Z",
-  "htmlUrl": "https://github.com/doralt233/saki-worktable/releases/tag/v2.4",
-  "apkUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.4/SakiWorktable-V2.4.apk",
+  "version": "v2.4.1",
+  "name": "小祥工作表 V2.4.1（更新检测竞速修复）",
+  "publishedAt": "2026-12-21T05:26:00Z",
+  "htmlUrl": "https://github.com/doralt233/saki-worktable/releases/tag/v2.4.1",
+  "apkUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.4.1/SakiWorktable-V2.4.1.apk",
   "apkMirrors": [
     "https://gh-proxy.org/",
     "https://edgeone.gh-proxy.org/",
     "https://ghproxy.vip/",
     "https://wget.la/"
   ],
-  "apkSha256": "60ff578d53bf9ab7fc4f635eb5d9e45acaa6ef7d12faf4822c5bf9a7c2f34130",
-  "apkName": "SakiWorktable-V2.4.apk",
-  "apkSizeBytes": 25495321,
-  "winUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.4/SakiWorktable-Setup-V2.4.exe",
+  "apkSha256": "56fdf14c8e27f24229dc324a2ff81c75e811eabd5dab81f4425983c5a9f37dad",
+  "apkName": "SakiWorktable-V2.4.1.apk",
+  "apkSizeBytes": 25497521,
+  "winUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.4.1/SakiWorktable-Setup-V2.4.1.exe",
   "winMirrors": [
     "https://gh-proxy.org/",
     "https://edgeone.gh-proxy.org/",
     "https://ghproxy.vip/",
     "https://wget.la/"
   ],
-  "winSha256": "22f92dc72bb23dffa049021344075dd9cee4a3a865408007dc2d29769ed15a41",
-  "winName": "SakiWorktable-Setup-V2.4.exe",
-  "winSizeBytes": 90102946,
-  "body": "1. 优化 AI 提示词与标签清洗：备忘标题更精简、时间更准确，自动去除课程/考试末尾 (1)/_01/* 等干扰符号（保留考试 A/B）。\n2. 升级周课表网格：自动利用留白多行显示地点，备忘支持起止时间按百分比占位（含三档紧凑排版、左侧强调条、最小高度兜底及桌面悬停展开），新增仅本周临时加课、重叠项全宽切换角标、行高拉长设置及考试座位号展示。\n3. 主题色扩容至 16 种并支持自添加自定义主题色（最多 24 个），考试与备忘使用可自定义的专属色，课程自动避让且撞色/删色时自动换色。\n4. 修复移动端成就页《春日影》切页中断问题，支持跨页持续演奏与底部一键停止浮标。"
+  "winSha256": "8262248ff77cea1715f4507b1b7f4169338ab989f4ac5b5f263b8f3896b49470",
+  "winName": "SakiWorktable-Setup-V2.4.1.exe",
+  "winSizeBytes": 90098522,
+  "body": "1. 更新检测升级为两轮并发竞速：优先并行探测 gh-proxy、EdgeOne、wget.la、raw 等低缓存实时源并取最高版本，彻底避免单个 jsDelivr 边缘节点缓存旧版导致误报“已是最新”。\n2. 新增 Android 原生无缓存/无 CORS 的 fetchText 更新检查通道，提升国内直连与代理切换环境下的检测成功率。\n3. 包含 V2.4 全部新特性：AI 提示词与标签清洗、周课表留白适配、备忘百分比占位与悬停展开、16 色内置主题与自添加主题色、考试/备忘专属色、成就页《春日影》跨页持续演奏。"
 }

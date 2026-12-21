@@ -13,7 +13,7 @@ export function formatDisplayVersion(raw: string): string {
   return normalized.replace(/^(v\d+\.\d+)\.0$/, '$1');
 }
 
-export const APP_VERSION = formatDisplayVersion(PACKAGE_VERSION) || 'v2.4';
+export const APP_VERSION = formatDisplayVersion(PACKAGE_VERSION) || 'v2.4.1';
 export const GITHUB_REPO = 'doralt233/saki-worktable';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/version.json`;
@@ -305,6 +305,27 @@ async function fetchJsonWithTimeout(
   timeoutMs: number,
   headers?: Record<string, string>
 ): Promise<{ ok: true; data: unknown } | { ok: false; status: number; aborted: boolean }> {
+  if (isNativeAndroidUpdaterAvailable() && typeof nativeAppUpdater.fetchText === 'function') {
+    try {
+      const nativeRes = await nativeAppUpdater.fetchText({
+        url,
+        timeoutMs,
+        accept: headers?.Accept ?? 'application/json, text/plain, */*',
+      });
+      if (nativeRes.status >= 200 && nativeRes.status < 300 && nativeRes.body) {
+        try {
+          return { ok: true, data: JSON.parse(nativeRes.body) };
+        } catch {
+          return { ok: false, status: nativeRes.status, aborted: false };
+        }
+      }
+      const aborted = Boolean(nativeRes.error && /timeout|timed out/i.test(nativeRes.error));
+      return { ok: false, status: nativeRes.status || 0, aborted };
+    } catch {
+      // Older Android shell without fetchText; fall back to WebView fetch
+    }
+  }
+
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -327,11 +348,78 @@ async function fetchJsonWithTimeout(
   }
 }
 
+function parseGithubRelease(data: unknown): ReleaseInfo | null {
+  if (!data || typeof data !== 'object') return null;
+  const payload = data as GithubReleaseResponse;
+  const rawTag = payload.tag_name?.trim();
+  if (!rawTag) return null;
+  const latestVersion = formatDisplayVersion(rawTag);
+  const assets = Array.isArray(payload.assets) ? payload.assets : [];
+  const apkAsset = assets.find(
+    (a) =>
+      typeof a.name === 'string' &&
+      a.name.toLowerCase().endsWith('.apk') &&
+      a.browser_download_url
+  );
+  const winAsset = assets.find(
+    (a) =>
+      typeof a.name === 'string' &&
+      a.name.toLowerCase().endsWith('.exe') &&
+      a.browser_download_url
+  );
+  return {
+    version: latestVersion,
+    name: payload.name?.trim() || `小祥工作表 ${latestVersion.toUpperCase()}`,
+    body: payload.body?.trim() || '本次更新包含体验优化与问题修复，请前往发布页查看详情。',
+    htmlUrl: payload.html_url?.trim() || GITHUB_RELEASES_URL,
+    apkUrl: apkAsset?.browser_download_url,
+    apkName: apkAsset?.name,
+    apkSizeBytes: apkAsset?.size,
+    winUrl: winAsset?.browser_download_url,
+    winName: winAsset?.name,
+    winSizeBytes: winAsset?.size,
+    publishedAt: payload.published_at,
+  };
+}
+
+interface CandidateReleaseHit {
+  release: ReleaseInfo;
+  source: UpdateSource;
+}
+
+function pickHighestRelease(hits: CandidateReleaseHit[]): CandidateReleaseHit | null {
+  let best: CandidateReleaseHit | null = null;
+  for (const hit of hits) {
+    if (!best || compareVersions(hit.release.version, best.release.version) > 0) {
+      best = hit;
+    }
+  }
+  return best;
+}
+
+async function probeStaticWave(
+  sources: Array<{ url: string; source: UpdateSource }>,
+  timeoutMs: number
+): Promise<CandidateReleaseHit | null> {
+  const results = await Promise.all(
+    sources.map(async (item): Promise<CandidateReleaseHit | null> => {
+      const res = await fetchJsonWithTimeout(item.url, timeoutMs);
+      if (!res.ok) return null;
+      const release = parseStaticManifest(res.data);
+      if (!release) return null;
+      return { release, source: item.source };
+    })
+  );
+  return pickHighestRelease(
+    results.filter((hit): hit is CandidateReleaseHit => hit !== null)
+  );
+}
+
 /**
- * 检查最新版本：
- * 优先走国内友好且无匿名 API 限流的静态 version.json 多源通道
- * （fastly.jsdelivr -> gh-proxy -> EdgeOne -> cdn.jsdelivr -> raw.githubusercontent），
- * 全部不可用时再降级到 GitHub Releases REST API 兜底。
+ * 检查最新版本（两轮并发竞速）：
+ * Wave 1 并发请求低缓存 TTL 实时源（gh-proxy / EdgeOne / wget.la / [Android 原生] ghproxy.vip / raw.githubusercontent），
+ * 汇总后取语义化版本号最高者，避免单个边缘节点缓存旧版 version.json 导致误报“已是最新”；
+ * 仅当 Wave 1 全部失败时，Wave 2 再并发回退至 jsDelivr CDN 与 GitHub Releases REST API。
  */
 export async function checkGithubUpdate(options?: {
   timeoutMs?: number;
@@ -345,91 +433,88 @@ export async function checkGithubUpdate(options?: {
   }
 
   const cacheBust = `?t=${Date.now()}`;
-  const staticSources: Array<{ url: string; source: UpdateSource }> = [
-    { url: `${GITHUB_FASTLY_CDN_VERSION_URL}${cacheBust}`, source: 'fastly' },
+  const isNativeAndroid = isNativeAndroidUpdaterAvailable();
+  const wave1Sources: Array<{ url: string; source: UpdateSource }> = [
     { url: `https://gh-proxy.org/${GITHUB_RAW_VERSION_URL}${cacheBust}`, source: 'mirror' },
     { url: `https://edgeone.gh-proxy.org/${GITHUB_RAW_VERSION_URL}${cacheBust}`, source: 'mirror' },
-    { url: `${GITHUB_CDN_VERSION_URL}${cacheBust}`, source: 'cdn' },
+    { url: `https://wget.la/${GITHUB_RAW_VERSION_URL}${cacheBust}`, source: 'mirror' },
+    ...(isNativeAndroid
+      ? [{ url: `https://ghproxy.vip/${GITHUB_RAW_VERSION_URL}${cacheBust}`, source: 'mirror' as const }]
+      : []),
     { url: `${GITHUB_RAW_VERSION_URL}${cacheBust}`, source: 'raw' },
   ];
 
-  for (const item of staticSources) {
-    const res = await fetchJsonWithTimeout(item.url, timeoutMs);
-    if (!res.ok) continue;
-    const release = parseStaticManifest(res.data);
-    if (!release) continue;
-    if (compareVersions(release.version, currentVersion) <= 0) {
+  const wave1Best = await probeStaticWave(wave1Sources, timeoutMs);
+  if (wave1Best) {
+    if (compareVersions(wave1Best.release.version, currentVersion) > 0) {
       return {
-        status: 'up_to_date',
-        currentVersion,
-        latestVersion: release.version,
-        source: item.source,
+        status: 'update_available',
+        release: wave1Best.release,
+        source: wave1Best.source,
       };
     }
-    return { status: 'update_available', release, source: item.source };
-  }
-
-  const apiRes = await fetchJsonWithTimeout(GITHUB_LATEST_API_URL, timeoutMs, {
-    Accept: 'application/vnd.github+json',
-  });
-  if (!apiRes.ok) {
-    if (apiRes.status === 403 || apiRes.status === 429) {
-      return {
-        status: 'error',
-        message: '当前出口网络访问 GitHub 受限，请稍后再试或直接打开发布页',
-      };
-    }
-    if (apiRes.aborted) {
-      return { status: 'error', message: '连接更新源超时，请稍后再试或直接打开发布页' };
-    }
-    return { status: 'error', message: '无法连接更新源，请检查网络或直接打开 GitHub 发布页' };
-  }
-
-  const data = apiRes.data as GithubReleaseResponse;
-  const rawTag = data.tag_name?.trim();
-  if (!rawTag) {
-    return { status: 'error', message: '未读取到有效的版本信息' };
-  }
-
-  const latestVersion = formatDisplayVersion(rawTag);
-  if (compareVersions(latestVersion, currentVersion) <= 0) {
     return {
       status: 'up_to_date',
       currentVersion,
-      latestVersion,
-      source: 'api',
+      latestVersion: wave1Best.release.version,
+      source: wave1Best.source,
     };
   }
 
-  const assets = Array.isArray(data.assets) ? data.assets : [];
-  const apkAsset = assets.find(
-    (a) =>
-      typeof a.name === 'string' &&
-      a.name.toLowerCase().endsWith('.apk') &&
-      a.browser_download_url
-  );
-  const winAsset = assets.find(
-    (a) =>
-      typeof a.name === 'string' &&
-      a.name.toLowerCase().endsWith('.exe') &&
-      a.browser_download_url
-  );
+  const wave2Sources: Array<{ url: string; source: UpdateSource }> = [
+    { url: `${GITHUB_FASTLY_CDN_VERSION_URL}${cacheBust}`, source: 'fastly' },
+    { url: `${GITHUB_CDN_VERSION_URL}${cacheBust}`, source: 'cdn' },
+  ];
 
-  const release: ReleaseInfo = {
-    version: latestVersion,
-    name: data.name?.trim() || `小祥工作表 ${latestVersion.toUpperCase()}`,
-    body: data.body?.trim() || '本次更新包含体验优化与问题修复，请前往发布页查看详情。',
-    htmlUrl: data.html_url?.trim() || GITHUB_RELEASES_URL,
-    apkUrl: apkAsset?.browser_download_url,
-    apkName: apkAsset?.name,
-    apkSizeBytes: apkAsset?.size,
-    winUrl: winAsset?.browser_download_url,
-    winName: winAsset?.name,
-    winSizeBytes: winAsset?.size,
-    publishedAt: data.published_at,
-  };
+  const [wave2StaticBest, apiRes] = await Promise.all([
+    probeStaticWave(wave2Sources, timeoutMs),
+    fetchJsonWithTimeout(GITHUB_LATEST_API_URL, timeoutMs, {
+      Accept: 'application/vnd.github+json',
+    }),
+  ]);
 
-  return { status: 'update_available', release, source: 'api' };
+  const wave2Hits: CandidateReleaseHit[] = [];
+  if (wave2StaticBest) wave2Hits.push(wave2StaticBest);
+  let apiHadInvalidPayload = false;
+  if (apiRes.ok) {
+    const apiRelease = parseGithubRelease(apiRes.data);
+    if (apiRelease) {
+      wave2Hits.push({ release: apiRelease, source: 'api' });
+    } else {
+      apiHadInvalidPayload = true;
+    }
+  }
+
+  const wave2Best = pickHighestRelease(wave2Hits);
+  if (wave2Best) {
+    if (compareVersions(wave2Best.release.version, currentVersion) > 0) {
+      return {
+        status: 'update_available',
+        release: wave2Best.release,
+        source: wave2Best.source,
+      };
+    }
+    return {
+      status: 'up_to_date',
+      currentVersion,
+      latestVersion: wave2Best.release.version,
+      source: wave2Best.source,
+    };
+  }
+
+  if (apiHadInvalidPayload) {
+    return { status: 'error', message: '未读取到有效的版本信息' };
+  }
+  if (!apiRes.ok && (apiRes.status === 403 || apiRes.status === 429)) {
+    return {
+      status: 'error',
+      message: '当前出口网络访问 GitHub 受限，请稍后再试或直接打开发布页',
+    };
+  }
+  if (!apiRes.ok && apiRes.aborted) {
+    return { status: 'error', message: '连接更新源超时，请稍后再试或直接打开发布页' };
+  }
+  return { status: 'error', message: '无法连接更新源，请检查网络或直接打开 GitHub 发布页' };
 }
 
 export interface UpdateDownloadProgress {
@@ -450,6 +535,11 @@ export interface UpdateDownloadResult {
 }
 
 interface AppUpdaterPluginInterface {
+  fetchText?(options: {
+    url: string;
+    timeoutMs?: number;
+    accept?: string;
+  }): Promise<{ status: number; body: string; error?: string }>;
   downloadAndInstall(options: {
     url: string;
     urls?: string[];

@@ -27,7 +27,7 @@ describe('updateChecker', () => {
     expect(normalizeVersion('V2.2.1')).toBe('v2.2.1');
     expect(formatDisplayVersion('2.2.0')).toBe('v2.2');
     expect(formatDisplayVersion('2.2.1')).toBe('v2.2.1');
-    expect(APP_VERSION).toBe('v2.4');
+    expect(APP_VERSION).toBe('v2.4.1');
 
     expect(compareVersions('v1.10.0', 'v1.9.0')).toBe(1);
     expect(compareVersions('v2.2', 'v2.2.0')).toBe(0);
@@ -91,25 +91,26 @@ describe('updateChecker', () => {
     expect(shouldPromptUpdate('v2.2', 'v2.2', null, 'manual')).toBe(false);
   });
 
-  it('checkGithubUpdate 在离线状态拦截请求且在静态源失败时依次回退', async () => {
+  it('checkGithubUpdate 在离线状态拦截请求且在部分源失败时仍可通过健康实时源命中', async () => {
     vi.stubGlobal('navigator', { onLine: false });
     const offline = await checkGithubUpdate({ currentVersion: 'v2.2' });
     expect(offline.status).toBe('error');
 
     vi.stubGlobal('navigator', { onLine: true });
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
-      .mockResolvedValueOnce(
-        new Response(
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('edgeone.gh-proxy.org')) {
+        return new Response(
           JSON.stringify({
             version: 'v2.3',
             name: '小祥工作表 V2.3',
             apkUrl: 'https://github.com/doralt233/saki-worktable/releases/download/v2.3/SakiWorktable-V2.3.apk',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
-      );
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     const res = await checkGithubUpdate({ currentVersion: 'v2.2', timeoutMs: 2000 });
@@ -118,6 +119,73 @@ describe('updateChecker', () => {
       expect(res.release.version).toBe('v2.3');
       expect(res.source).toBe('mirror');
     }
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('并发竞速时旧缓存源不会覆盖更高版本，且 Wave 1 全失败时回退 Wave 2 API', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const raceMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('gh-proxy.org/') && !url.includes('edgeone.')) {
+        return new Response(
+          JSON.stringify({ version: 'v2.3.1', name: '小祥工作表 V2.3.1' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('edgeone.gh-proxy.org')) {
+        return new Response(
+          JSON.stringify({
+            version: 'v2.4.1',
+            name: '小祥工作表 V2.4.1',
+            apkUrl: 'https://github.com/doralt233/saki-worktable/releases/download/v2.4.1/SakiWorktable-V2.4.1.apk',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+    vi.stubGlobal('fetch', raceMock);
+
+    const res1 = await checkGithubUpdate({ currentVersion: 'v2.3.1', timeoutMs: 2000 });
+    expect(res1.status).toBe('update_available');
+    if (res1.status === 'update_available') {
+      expect(res1.release.version).toBe('v2.4.1');
+      expect(res1.source).toBe('mirror');
+    }
+
+    const fallbackMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('api.github.com')) {
+        return new Response(
+          JSON.stringify({
+            tag_name: 'v2.4.1',
+            name: '小祥工作表 V2.4.1',
+            assets: [
+              {
+                name: 'SakiWorktable-V2.4.1.apk',
+                browser_download_url:
+                  'https://github.com/doralt233/saki-worktable/releases/download/v2.4.1/SakiWorktable-V2.4.1.apk',
+                size: 25000000,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('jsdelivr.net')) {
+        return new Response(
+          JSON.stringify({ version: 'v2.3.1', name: '小祥工作表 V2.3.1' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Timeout', { status: 504 });
+    });
+    vi.stubGlobal('fetch', fallbackMock);
+
+    const res2 = await checkGithubUpdate({ currentVersion: 'v2.3.1', timeoutMs: 2000 });
+    expect(res2.status).toBe('update_available');
+    if (res2.status === 'update_available') {
+      expect(res2.release.version).toBe('v2.4.1');
+      expect(res2.source).toBe('api');
+    }
   });
 });

@@ -1,4 +1,4 @@
-# 小祥工作表（Saki Worktable）V2.4
+# 小祥工作表（Saki Worktable）V2.4.1
 
 面向大学生的跨平台 **课程表、考试安排与智能优先备忘录** 应用，基于 React + TypeScript + Tailwind CSS 构建核心界面，桌面端运行于 **Electron**（Windows），移动端运行于 **Capacitor + Android 原生能力**，双端共用业务逻辑与本地数据结构。
 
@@ -8,9 +8,9 @@
 
 - **发布页地址**：https://github.com/doralt233/saki-worktable/releases
 - 包含文件：
-  1. **Windows 电脑端安装程序**：`SakiWorktable-Setup-V2.4.exe`（NSIS 安装程序，支持自定义安装目录及创建桌面/开始菜单快捷方式）
-  2. **Windows 安装后完整应用压缩包**：`SakiWorktable-V2.4-Windows-Portable.zip`（包含完整桌面运行时与程序目录，解压后直接运行 `小祥工作表.exe` 即可使用）
-  3. **Android 手机端安装包**：`SakiWorktable-V2.4.apk`（Android 客户端独立安装包）
+  1. **Windows 电脑端安装程序**：`SakiWorktable-Setup-V2.4.1.exe`（NSIS 安装程序，支持自定义安装目录及创建桌面/开始菜单快捷方式）
+  2. **Windows 安装后完整应用压缩包**：`SakiWorktable-V2.4.1-Windows-Portable.zip`（包含完整桌面运行时与程序目录，解压后直接运行 `小祥工作表.exe` 即可使用）
+  3. **Android 手机端安装包**：`SakiWorktable-V2.4.1.apk`（Android 客户端独立安装包）
 
 > 说明：Windows 端与 Android 端安装包独立分发，桌面端不包含内嵌 APK；应用内「设置 → 应用更新与客户端下载」支持多源静默检测、一键检查更新与多镜像应用内校验下载，也可直接跳转到 GitHub Releases 页面获取最新版。业务数据保存在本地。开启直连并配对后，课表、考试和备忘会在两台设备之间加密传输。
 
@@ -44,7 +44,9 @@
 
 两端需保持运行。短暂断网后自动重试。重新配对时双向模式合并两端现有记录，断开期间删除的条目可能恢复。
 
-## 核心功能（V2.4）
+## 核心功能（V2.4.1）
+
+> **V2.4.1 修复**：升级为两轮并发竞速检查更新（优先并行探测低缓存实时源并取最高版本），新增 Android 原生无缓存/无 CORS `fetchText` 更新通道，彻底避免因 jsDelivr 个别边缘节点缓存旧版而误报“已是最新”。
 
 > **V2.4 主要更新**：
 > - **AI 识别提示词与清洗优化**：备忘标题精简为 4–14 字、优化相对日期与时间区间解析、确保提醒不晚于截止时间；自动去除课程/考试末尾的 `（1）`/`_01`/`*` 与教师名后的 `*` 等干扰符号（保留考试名称中的 A/B 标识）。
