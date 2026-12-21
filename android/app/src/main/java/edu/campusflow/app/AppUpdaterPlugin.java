@@ -38,7 +38,7 @@ public class AppUpdaterPlugin extends Plugin {
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 20000;
     private static final String USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36 SakiWorktable/2.4.1";
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36 SakiWorktable/2.5";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final ExecutorService fetchExecutor = Executors.newCachedThreadPool();

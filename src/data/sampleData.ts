@@ -744,6 +744,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   jwxsUrl: 'https://jwxs.tcu.edu.cn/',
   minimizeToTray: true,
   showNonCurrentWeekCourses: true,
+  hideEmptyWeekend: true,
   timetableRowScale: 1,
   examCardColor: DEFAULT_EXAM_COLOR_ID,
   memoCardColor: DEFAULT_MEMO_COLOR_ID,

@@ -76,6 +76,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   const [createScope, setCreateScope] = useState<'semester' | 'single_week'>('semester');
   const [savedSemesterWeekExprs, setSavedSemesterWeekExprs] = useState<string[]>([]);
   const [name, setName] = useState('');
+  const [shortName, setShortName] = useState('');
   const [teacher, setTeacher] = useState('');
   const [color, setColor] = useState('sky');
   const [customColorOpen, setCustomColorOpen] = useState(false);
@@ -114,6 +115,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
 
     if (editingCourse) {
       setName(editingCourse.name);
+      setShortName(editingCourse.shortName || '');
       setTeacher(editingCourse.teacher);
       setColor(
         resolveCourseColorToken(editingCourse.color, state.settings).id
@@ -137,6 +139,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
       );
     } else {
       setName('');
+      setShortName('');
       setTeacher('');
       setColor(pickNextCourseColor(state.courses.length, state.settings).id);
       setNotes('');
@@ -213,6 +216,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
 
     const coursePayload: Omit<Course, 'id'> = {
       name: name.trim(),
+      shortName: shortName.trim() || undefined,
       teacher: teacher.trim() || '自主/未知',
       color,
       notes: notes.trim() || undefined,
@@ -631,15 +635,29 @@ export const CourseModal: React.FC<CourseModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">授课教师 / 标记</label>
+              <label className="block text-xs font-medium mb-1">
+                课表简称（可选）
+              </label>
               <input
                 type="text"
-                value={teacher}
-                onChange={(e) => setTeacher(e.target.value)}
-                placeholder="老师姓名或自主规划"
+                value={shortName}
+                onChange={(e) => setShortName(e.target.value)}
+                maxLength={16}
+                placeholder="如：建环概论（留空显示全称）"
                 className="glass-input w-full rounded-2xl px-3.5 py-2 text-sm"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1">授课教师 / 标记</label>
+            <input
+              type="text"
+              value={teacher}
+              onChange={(e) => setTeacher(e.target.value)}
+              placeholder="老师姓名或自主规划"
+              className="glass-input w-full rounded-2xl px-3.5 py-2 text-sm"
+            />
           </div>
 
           <div>

@@ -778,14 +778,12 @@ export function getMemoCardLayoutMetrics(options: {
     Math.max(1, options.spanRows) * options.rowHeightPx +
     Math.max(0, options.spanRows - 1) * options.rowGapPx;
   const estimatedPx = Math.round((trackPx * options.heightPercent) / 100);
-  const minHeightPx = options.isMobile ? 26 : 32;
+  const minHeightPx = options.isMobile ? 42 : 32;
   const effectivePx = Math.max(estimatedPx, minHeightPx);
   const density: MemoCardDensity = options.isMobile
-    ? effectivePx <= 32
-      ? 'micro'
-      : effectivePx <= 52
-        ? 'compact'
-        : 'regular'
+    ? effectivePx <= 56
+      ? 'compact'
+      : 'regular'
     : effectivePx <= 38
       ? 'micro'
       : effectivePx <= 64
@@ -797,5 +795,68 @@ export function getMemoCardLayoutMetrics(options: {
     minHeightPx,
     effectivePx,
     density,
+  };
+}
+
+export function getCourseGridDisplayName(
+  course: Pick<Course, 'name' | 'shortName'>
+): string {
+  const short = course.shortName?.trim();
+  if (short) return short;
+  const cleaned = course.name.replace(/[_\-]\d{1,3}$/, '').trim();
+  return cleaned || course.name;
+}
+
+export function computeVisibleWeekdays(options: {
+  hideEmptyWeekend?: boolean;
+  items: Array<{ dayOfWeek: number }>;
+}): number[] {
+  const allDays = [1, 2, 3, 4, 5, 6, 7];
+  if (!options.hideEmptyWeekend) return allDays;
+  const hasWeekendItem = options.items.some(
+    (item) => item.dayOfWeek === 6 || item.dayOfWeek === 7
+  );
+  return hasWeekendItem ? allDays : [1, 2, 3, 4, 5];
+}
+
+export interface MobileCourseTypography {
+  titleSizeClass: string;
+  locationSizeClass: string;
+  showTeacher: boolean;
+}
+
+export function getMobileCourseTypography(options: {
+  displayName: string;
+  location?: string;
+  effectiveRows: number;
+  isCompact5Col?: boolean;
+}): MobileCourseTypography {
+  const nameLen = options.displayName.trim().length;
+  const locLen = (options.location || '').trim().length;
+
+  const titleSizeClass = options.isCompact5Col
+    ? nameLen > 14
+      ? 'text-[9.5px]'
+      : nameLen > 10
+        ? 'text-[10px]'
+        : 'text-[11px]'
+    : nameLen > 12
+      ? 'text-[8.5px]'
+      : nameLen > 8
+        ? 'text-[9.5px]'
+        : 'text-[10.5px]';
+
+  const locationSizeClass = options.isCompact5Col
+    ? 'text-[9px]'
+    : 'text-[8.5px]';
+
+  const showTeacher =
+    options.effectiveRows >= 2.5 ||
+    (options.effectiveRows >= 1.9 && nameLen <= 8 && locLen <= 12);
+
+  return {
+    titleSizeClass,
+    locationSizeClass,
+    showTeacher,
   };
 }

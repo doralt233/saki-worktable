@@ -407,6 +407,13 @@ function getConfettiRunner(): ReturnType<typeof confetti.create> | null {
     return confettiRunner;
   }
   const canvas = document.createElement('canvas');
+  try {
+    if (!canvas.getContext('2d')) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.position = 'fixed';
   canvas.style.inset = '0';

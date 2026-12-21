@@ -24,13 +24,16 @@ import {
 } from '@/data/sampleData';
 import {
   computeTimeRangeGridFractions,
+  computeVisibleWeekdays,
   exportToICS,
   formatSlotLabel,
   formatSlotRangeLabel,
   formatWeeksSummary,
   formatYMD,
   getAcademicWeek,
+  getCourseGridDisplayName,
   getMemoCardLayoutMetrics,
+  getMobileCourseTypography,
   getSlotTimes,
   getSlotVisualSpan,
   getWeekDateRange,
@@ -56,11 +59,6 @@ import {
 
 const DAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const SHORT_DAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
-
-function formatMobileCourseTitle(name: string): string {
-  const cleaned = name.replace(/[_\-]\d{1,3}$/, '').trim();
-  return cleaned || name;
-}
 
 export const TimetablePage: React.FC = () => {
   const {
@@ -474,6 +472,34 @@ export const TimetablePage: React.FC = () => {
 
   const mobileMonthNumber = (days[3]?.date ?? weekStart).getMonth() + 1;
 
+  const hideEmptyWeekend = state.settings.hideEmptyWeekend ?? true;
+  const hasWeekendItems = useMemo(
+    () =>
+      gridCourseCards.some((c) => c.dayOfWeek >= 6) ||
+      weekExams.some((e) => e.dayOfWeek >= 6),
+    [gridCourseCards, weekExams]
+  );
+  const visibleDayNumbers = useMemo(
+    () =>
+      computeVisibleWeekdays({
+        hideEmptyWeekend,
+        items: [...gridCourseCards, ...weekExams],
+      }),
+    [hideEmptyWeekend, gridCourseCards, weekExams]
+  );
+  const visibleDays = useMemo(
+    () => days.filter((d) => visibleDayNumbers.includes(d.dayOfWeek)),
+    [days, visibleDayNumbers]
+  );
+  const dayToGridCol = useMemo(() => {
+    const map = new Map<number, number>();
+    visibleDayNumbers.forEach((dayNum, idx) => {
+      map.set(dayNum, idx + 2);
+    });
+    return map;
+  }, [visibleDayNumbers]);
+  const isCompact5Col = visibleDayNumbers.length === 5;
+
   const openNewCourseAt = (day: number, slot: number) => {
     setEditingCourse(null);
     setFocusScheduleId(null);
@@ -660,6 +686,23 @@ export const TimetablePage: React.FC = () => {
               <EyeOff className="w-4 h-4" />
             )}
             {state.settings.showNonCurrentWeekCourses ? '显示非本周' : '仅看本周'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              updateSettings({
+                hideEmptyWeekend: !hideEmptyWeekend,
+              })
+            }
+            title="周六日均无安排时自动切为 5 列宽网格"
+            className={`inline-flex items-center gap-1 px-3 py-2 rounded-2xl text-[0.8125rem] font-medium glass-pill hover:bg-white dark:hover:bg-white/15 ${
+              hideEmptyWeekend
+                ? 'text-blue-700 dark:text-blue-300'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {hideEmptyWeekend ? '自动隐周末' : '常显 7 天'}
           </button>
 
           <button
@@ -871,6 +914,23 @@ export const TimetablePage: React.FC = () => {
               <Download className="w-3.5 h-3.5" />
               导出 .ics
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                updateSettings({
+                  hideEmptyWeekend: !hideEmptyWeekend,
+                })
+              }
+              className={`col-span-3 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-xs font-medium glass-pill ${
+                hideEmptyWeekend
+                  ? 'text-blue-700 dark:text-blue-300'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {hideEmptyWeekend
+                ? '周末无课自动隐藏（已开启，点此常显 7 天）'
+                : '当前常显 7 天（点此开启周末无课自动隐藏）'}
+            </button>
           </div>
         )}
 
@@ -904,16 +964,21 @@ export const TimetablePage: React.FC = () => {
         )}
       </div>
 
-      {/* Mobile Single-Screen 7-Day Weekly Grid */}
+      {/* Mobile Single-Screen Weekly Grid (5-Day Auto Wide or 7-Day Full) */}
       {mobileViewMode === 'week' && (
         <div className="md:hidden touch-pan-y glass-panel rounded-[20px] px-1.5 py-2 space-y-1.5" {...weekSwipeHandlers}>
-          {/* Month + Weekday Header (8 cols fitting 100% width, zero horizontal scroll) */}
-          <div className="grid grid-cols-[34px_repeat(7,minmax(0,1fr))] gap-[2px] items-center">
+          {/* Month + Weekday Header (fitting 100% width, zero horizontal scroll) */}
+          <div
+            className="grid gap-[2px] items-center"
+            style={{
+              gridTemplateColumns: `34px repeat(${visibleDays.length}, minmax(0, 1fr))`,
+            }}
+          >
             <div className="text-center leading-tight text-[10px] font-semibold text-slate-600 dark:text-slate-300">
               <div>{mobileMonthNumber}</div>
               <div>月</div>
             </div>
-            {days.map((d) => {
+            {visibleDays.map((d) => {
               const isToday = d.ymd === todayYmd;
               const swap = swapsByDay[d.dayOfWeek];
               return (
@@ -945,8 +1010,9 @@ export const TimetablePage: React.FC = () => {
 
           {/* Grid Body */}
           <div
-            className="grid grid-cols-[34px_repeat(7,minmax(0,1fr))] gap-[2px] relative"
+            className="grid gap-[2px] relative"
             style={{
+              gridTemplateColumns: `34px repeat(${visibleDays.length}, minmax(0, 1fr))`,
               gridTemplateRows: `repeat(${mobileVisibleSlots.length}, minmax(${mobileRowMinPx}px, auto))`,
             }}
           >
@@ -973,13 +1039,13 @@ export const TimetablePage: React.FC = () => {
                     )}
                   </div>
 
-                  {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                  {visibleDayNumbers.map((day) => (
                     <button
                       key={`m-empty-${slot.index}-${rowIdx}-${day}`}
                       type="button"
                       aria-label={`在${DAY_LABELS[day - 1]}${formatSlotLabel(slot)}添加课程`}
                       onClick={() => openNewCourseAt(day, slot.index)}
-                      style={{ gridColumn: day + 1, gridRow: visualRow }}
+                      style={{ gridColumn: dayToGridCol.get(day) ?? day + 1, gridRow: visualRow }}
                       className="rounded-md border border-slate-900/[0.05] dark:border-white/[0.05] active:bg-blue-500/15"
                     />
                   ))}
@@ -993,6 +1059,8 @@ export const TimetablePage: React.FC = () => {
               const activeIdx = Math.min(total - 1, overlapSelections[group.groupKey] ?? 0);
               const activeItem = group.items[activeIdx];
               if (!activeItem) return null;
+              const gridCol = dayToGridCol.get(activeItem.dayOfWeek);
+              if (gridCol === undefined) return null;
               const groupTitle =
                 total > 1
                   ? `该时段共 ${total} 项：\n${group.items.map((it, idx) => `${idx + 1}. ${it.label}`).join('\n')}`
@@ -1053,16 +1121,14 @@ export const TimetablePage: React.FC = () => {
                   task
                 );
                 const mobileMemoPad =
-                  memoMetrics.density === 'micro'
-                    ? 'rounded-md px-[2px] py-[1px] gap-[1px]'
-                    : memoMetrics.density === 'compact'
-                      ? 'rounded-lg px-[3px] py-[2px] gap-[1px]'
-                      : 'rounded-lg px-[3px] py-[2px] gap-[2px]';
+                  memoMetrics.density === 'regular'
+                    ? 'rounded-lg px-[3px] py-[2px] gap-[2px]'
+                    : 'rounded-lg px-[2.5px] py-[1.5px] gap-[1px]';
                 return (
                   <div
                     key={`m-group-${group.groupKey}`}
                     style={{
-                      gridColumn: activeItem.dayOfWeek + 1,
+                      gridColumn: gridCol,
                       gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
                     }}
                     className="relative pointer-events-none z-[25]"
@@ -1083,7 +1149,7 @@ export const TimetablePage: React.FC = () => {
                           position: 'absolute',
                           left: '0px',
                           right: '0px',
-                          top: `${activeItem.topPercent}%`,
+                          top: `max(0px, min(${activeItem.topPercent}%, calc(100% - ${memoMetrics.minHeightPx}px)))`,
                           '--memo-h': `${activeItem.heightPercent}%`,
                           '--memo-min-h': `${memoMetrics.minHeightPx}px`,
                           backgroundColor: isDark ? memoColor.bgDark : memoColor.bgLight,
@@ -1096,34 +1162,31 @@ export const TimetablePage: React.FC = () => {
                         total > 1 ? 'shadow-sm' : ''
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-[2px] min-w-0">
+                      <div className="flex items-start justify-between gap-[2px] min-w-0">
                         <span
-                          className="text-[7.5px] font-bold leading-none tabular-nums truncate opacity-90"
+                          className="inline-flex flex-wrap items-baseline text-[7.5px] font-bold leading-[1.06] tabular-nums opacity-90 min-w-0"
                           style={{ color: isDark ? memoColor.textDark : memoColor.textLight }}
                         >
-                          {startTime}-{endTime}
+                          <span className="whitespace-nowrap">{startTime}</span>
+                          <span className="whitespace-nowrap">-{endTime}</span>
                         </span>
                         {renderMobileSwitcher('amber')}
                       </div>
-                      {memoMetrics.density === 'micro' ? (
-                        <div className="text-[9px] font-bold leading-[1.1] break-all line-clamp-1">
-                          {task.title}
+                      <div
+                        className={`${
+                          memoMetrics.density === 'regular'
+                            ? 'text-[9.5px] leading-[1.14]'
+                            : task.title.trim().length > 8
+                              ? 'text-[8.5px] leading-[1.12]'
+                              : 'text-[9px] leading-[1.12]'
+                        } font-bold break-words [overflow-wrap:anywhere]`}
+                      >
+                        {task.title}
+                      </div>
+                      {memoMetrics.density === 'regular' && location && (
+                        <div className="text-[8px] leading-[1.1] opacity-90 break-words [overflow-wrap:anywhere]">
+                          {location}
                         </div>
-                      ) : memoMetrics.density === 'compact' ? (
-                        <div className="text-[9px] font-bold leading-[1.12] break-all line-clamp-2">
-                          {task.title}
-                        </div>
-                      ) : (
-                        <>
-                          <div className="text-[9.5px] font-bold leading-[1.15] break-all line-clamp-2">
-                            {task.title}
-                          </div>
-                          {location && (
-                            <div className="text-[8px] leading-[1.1] opacity-90 break-all line-clamp-2">
-                              {location}
-                            </div>
-                          )}
-                        </>
                       )}
                     </div>
                   </div>
@@ -1132,6 +1195,8 @@ export const TimetablePage: React.FC = () => {
 
               if (activeItem.kind === 'exam') {
                 const { exam } = activeItem;
+                const examTitleSize =
+                  exam.title.trim().length > 10 ? 'text-[9px]' : 'text-[10px]';
                 return (
                   <div
                     key={`m-group-${group.groupKey}`}
@@ -1145,7 +1210,7 @@ export const TimetablePage: React.FC = () => {
                       }
                     }}
                     style={{
-                      gridColumn: activeItem.dayOfWeek + 1,
+                      gridColumn: gridCol,
                       gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
                       backgroundColor: isDark ? examColor.bgDark : examColor.bgLight,
                       borderColor: isDark ? examColor.borderDark : examColor.borderLight,
@@ -1156,28 +1221,32 @@ export const TimetablePage: React.FC = () => {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-[2px] min-w-0">
-                      <span
-                        className="inline-block px-1 rounded text-white text-[7.5px] font-bold leading-tight tabular-nums truncate"
-                        style={{ backgroundColor: examColor.accent }}
-                      >
-                        考 {exam.startTime}-{exam.endTime}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-x-[2px] gap-y-[1px] min-w-0 leading-none">
+                        <span
+                          className="inline-block px-1 py-[1px] rounded text-white text-[7.5px] font-bold leading-none shrink-0"
+                          style={{ backgroundColor: examColor.accent }}
+                        >
+                          考
+                        </span>
+                        <span className="inline-flex flex-wrap items-baseline text-[8px] font-bold leading-[1.08] tabular-nums">
+                          <span className="whitespace-nowrap">{exam.startTime}</span>
+                          <span className="whitespace-nowrap">-{exam.endTime}</span>
+                        </span>
+                      </div>
                       {renderMobileSwitcher('rose')}
                     </div>
                     <div
-                      className={`text-[10px] font-bold leading-[1.15] break-all ${
-                        effectiveRows >= 1.8 ? 'line-clamp-3' : 'line-clamp-2'
-                      }`}
+                      className={`${examTitleSize} font-bold leading-[1.15] break-words [overflow-wrap:anywhere]`}
                     >
                       {exam.title}
                     </div>
                     {exam.location && (
-                      <div className="text-[8.5px] leading-[1.15] opacity-90 break-all line-clamp-2">
+                      <div className="text-[8.5px] leading-[1.14] opacity-90 break-words [overflow-wrap:anywhere]">
                         {exam.location}
                       </div>
                     )}
                     {exam.seatNumber && (
-                      <div className="text-[8px] font-bold leading-[1.1] break-all">
+                      <div className="text-[8px] font-bold leading-[1.1] break-words [overflow-wrap:anywhere]">
                         座:{exam.seatNumber}
                       </div>
                     )}
@@ -1190,19 +1259,13 @@ export const TimetablePage: React.FC = () => {
               const isCurrentWeek = card.isCurrentWeek;
               const dayInfo = days[card.dayOfWeek - 1];
               const isTodayCol = dayInfo?.ymd === todayYmd;
-              const cleanName = formatMobileCourseTitle(card.course.name);
-              const titleClamp =
-                effectiveRows >= 2.2
-                  ? 'line-clamp-4'
-                  : effectiveRows >= 1.4
-                    ? 'line-clamp-3'
-                    : 'line-clamp-2';
-              const locClamp =
-                effectiveRows >= 2.4
-                  ? ''
-                  : effectiveRows >= 1.5
-                    ? 'line-clamp-4'
-                    : 'line-clamp-2';
+              const displayName = getCourseGridDisplayName(card.course);
+              const mobileTypo = getMobileCourseTypography({
+                displayName,
+                location: card.location,
+                effectiveRows,
+                isCompact5Col,
+              });
 
               return (
                 <div
@@ -1217,7 +1280,7 @@ export const TimetablePage: React.FC = () => {
                     }
                   }}
                   style={{
-                    gridColumn: card.dayOfWeek + 1,
+                    gridColumn: gridCol,
                     gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
                     ...(isCurrentWeek
                       ? {
@@ -1236,7 +1299,7 @@ export const TimetablePage: React.FC = () => {
                 >
                   <div className="flex items-start justify-between gap-[2px] min-w-0">
                     <div
-                      className={`min-w-0 flex-1 text-[10.5px] font-bold leading-[1.16] break-all ${titleClamp} ${
+                      className={`min-w-0 flex-1 ${mobileTypo.titleSizeClass} font-bold leading-[1.14] break-words [overflow-wrap:anywhere] ${
                         !isCurrentWeek ? 'text-slate-700 dark:text-slate-200' : ''
                       }`}
                       style={
@@ -1250,21 +1313,21 @@ export const TimetablePage: React.FC = () => {
                           [非本周]
                         </span>
                       )}
-                      {cleanName}
+                      {displayName}
                     </div>
                     {renderMobileSwitcher('dark')}
                   </div>
 
                   {card.location && (
                     <div
-                      className={`text-[9px] leading-[1.15] text-slate-700 dark:text-slate-200/95 break-all ${locClamp}`}
+                      className={`${mobileTypo.locationSizeClass} leading-[1.14] text-slate-700 dark:text-slate-200/95 break-words [overflow-wrap:anywhere]`}
                     >
                       {card.location}
                     </div>
                   )}
 
-                  {effectiveRows >= 1.9 && card.teacher && (
-                    <div className="text-[8px] leading-[1.1] text-slate-600 dark:text-slate-300/90 break-all line-clamp-1">
+                  {mobileTypo.showTeacher && card.teacher && (
+                    <div className="text-[8px] leading-[1.1] text-slate-600 dark:text-slate-300/90 break-words [overflow-wrap:anywhere] line-clamp-1">
                       {card.teacher}
                     </div>
                   )}
@@ -1273,20 +1336,33 @@ export const TimetablePage: React.FC = () => {
             })}
           </div>
 
-          {/* Grid Footer Hint & Evening Slots Toggle */}
-          <div className="flex items-center justify-between px-1 pt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>点击查看详情 · 重叠项点角标切换</span>
-            {timeSlots.length > mobileMaxUsedRow && (
-              <button
-                type="button"
-                onClick={() => setMobileShowAllSlots((v) => !v)}
-                className="text-blue-600 dark:text-blue-400 font-medium"
-              >
-                {mobileShowAllSlots
-                  ? '收起空白时段'
-                  : `展开更多时段 (${mobileMaxUsedRow + 1}-${timeSlots.length})`}
-              </button>
-            )}
+          {/* Grid Footer Hint, Weekend Toggle & Evening Slots Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5 px-1 pt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>点击查看详情 · 重叠点角标</span>
+            <div className="flex items-center gap-2.5">
+              {!hasWeekendItems && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings({ hideEmptyWeekend: !hideEmptyWeekend })
+                  }
+                  className="text-blue-600 dark:text-blue-400 font-medium"
+                >
+                  {isCompact5Col ? '展开周末' : '隐藏空周末'}
+                </button>
+              )}
+              {timeSlots.length > mobileMaxUsedRow && (
+                <button
+                  type="button"
+                  onClick={() => setMobileShowAllSlots((v) => !v)}
+                  className="text-blue-600 dark:text-blue-400 font-medium"
+                >
+                  {mobileShowAllSlots
+                    ? '收起空白时段'
+                    : `展开更多时段 (${mobileMaxUsedRow + 1}-${timeSlots.length})`}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1470,11 +1546,16 @@ export const TimetablePage: React.FC = () => {
       <div className={`${mobileViewMode === 'list' ? 'hidden' : 'hidden md:block'} glass-panel rounded-[28px] p-3 sm:p-4 overflow-x-auto`}>
         <div className="min-w-[740px]">
           {/* Weekday Header Row */}
-          <div className="grid grid-cols-[76px_repeat(7,minmax(0,1fr))] gap-1.5 mb-2">
+          <div
+            className="grid gap-1.5 mb-2"
+            style={{
+              gridTemplateColumns: `76px repeat(${visibleDays.length}, minmax(0, 1fr))`,
+            }}
+          >
             <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-center">
               节次
             </div>
-            {days.map((d) => {
+            {visibleDays.map((d) => {
               const isToday = d.ymd === todayYmd;
               const swap = swapsByDay[d.dayOfWeek];
               return (
@@ -1504,8 +1585,9 @@ export const TimetablePage: React.FC = () => {
 
           {/* Grid Body */}
           <div
-            className="grid grid-cols-[76px_repeat(7,minmax(0,1fr))] gap-1.5 relative"
+            className="grid gap-1.5 relative"
             style={{
+              gridTemplateColumns: `76px repeat(${visibleDays.length}, minmax(0, 1fr))`,
               gridTemplateRows: `repeat(${timeSlots.length}, minmax(${desktopRowMinPx}px, auto))`,
             }}
           >
@@ -1537,13 +1619,13 @@ export const TimetablePage: React.FC = () => {
                     )}
                   </div>
 
-                  {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                  {visibleDayNumbers.map((day) => (
                     <button
                       key={`${slot.index}-${rowIdx}-${day}`}
                       type="button"
                       aria-label={`在${DAY_LABELS[day - 1]}${formatSlotLabel(slot)}添加课程`}
                       onClick={() => openNewCourseAt(day, slot.index)}
-                      style={{ gridColumn: day + 1, gridRow: visualRow }}
+                      style={{ gridColumn: dayToGridCol.get(day) ?? day + 1, gridRow: visualRow }}
                       className="rounded-xl border border-dashed border-slate-400/25 bg-white/45 dark:bg-transparent dark:border-white/[0.06] hover:border-blue-500/60 hover:bg-blue-500/[0.07] transition-colors"
                     />
                   ))}
@@ -1557,6 +1639,8 @@ export const TimetablePage: React.FC = () => {
               const activeIdx = Math.min(total - 1, overlapSelections[group.groupKey] ?? 0);
               const activeItem = group.items[activeIdx];
               if (!activeItem) return null;
+              const gridCol = dayToGridCol.get(activeItem.dayOfWeek);
+              if (gridCol === undefined) return null;
               const groupTitle =
                 total > 1
                   ? `该时段共 ${total} 项重叠，点击按钮切换：\n${group.items.map((it, idx) => `${idx + 1}. ${it.label}`).join('\n')}`
@@ -1644,7 +1728,7 @@ export const TimetablePage: React.FC = () => {
                   <div
                     key={`group-${group.groupKey}`}
                     style={{
-                      gridColumn: activeItem.dayOfWeek + 1,
+                      gridColumn: gridCol,
                       gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
                     }}
                     className="timetable-memo-wrap group/memo relative pointer-events-none z-[25]"
@@ -1665,7 +1749,7 @@ export const TimetablePage: React.FC = () => {
                           position: 'absolute',
                           left: '0px',
                           right: '0px',
-                          top: `${activeItem.topPercent}%`,
+                          top: `max(0px, min(${activeItem.topPercent}%, calc(100% - ${memoMetrics.minHeightPx}px)))`,
                           '--memo-h': `${activeItem.heightPercent}%`,
                           '--memo-min-h': `${memoMetrics.minHeightPx}px`,
                           '--memo-hover-bg': isDark ? memoColor.surfaceDark : memoColor.surfaceLight,
@@ -1795,7 +1879,7 @@ export const TimetablePage: React.FC = () => {
                       }
                     }}
                     style={{
-                      gridColumn: activeItem.dayOfWeek + 1,
+                      gridColumn: gridCol,
                       gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
                       backgroundColor: isDark ? examColor.bgDark : examColor.bgLight,
                       borderColor: isDark ? examColor.borderDark : examColor.borderLight,
@@ -1807,14 +1891,14 @@ export const TimetablePage: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-1 min-w-0">
                       <span
-                        className="inline-block text-[0.6875rem] px-1.5 py-0.5 rounded-full text-white font-semibold tabular-nums truncate"
+                        className="inline-block text-[0.6875rem] px-1.5 py-0.5 rounded-xl text-white font-semibold tabular-nums leading-tight whitespace-normal"
                         style={{ backgroundColor: examColor.accent }}
                       >
                         考试 {exam.startTime}-{exam.endTime}
                       </span>
                       {renderDesktopSwitcher('exam')}
                     </div>
-                    <div className="text-[0.8125rem] font-bold leading-snug break-words line-clamp-3">
+                    <div className="text-[0.8125rem] font-bold leading-snug break-words">
                       {exam.title}
                     </div>
                     {exam.location && (
@@ -1838,6 +1922,7 @@ export const TimetablePage: React.FC = () => {
               const card = activeItem.courseCard;
               const token = resolveCourseColorToken(card.course.color, state.settings);
               const { isCurrentWeek } = card;
+              const desktopDisplayName = getCourseGridDisplayName(card.course);
               const slotLabelStr = formatSlotRangeLabel(
                 timeSlots,
                 card.startSlot,
@@ -1847,22 +1932,12 @@ export const TimetablePage: React.FC = () => {
                 card.startTime || card.endTime
                   ? `${card.startTime || '?'} - ${card.endTime || '?'}`
                   : '未标时间';
-              const fullTip = `${isCurrentWeek ? '' : '[非本周] '}${card.course.name}\n周次：${card.weeksLabel}\n教师：${card.teacher}\n地点：${card.location}\n时间：${slotLabelStr} (${timeRangeStr})`;
+              const fullTip = `${isCurrentWeek ? '' : '[非本周] '}${card.course.name}${card.course.shortName?.trim() ? `（简称：${card.course.shortName.trim()}）` : ''}\n周次：${card.weeksLabel}\n教师：${card.teacher}\n地点：${card.location}\n时间：${slotLabelStr} (${timeRangeStr})`;
               const showTimeBadge = Boolean(
                 (card.startTime || card.endTime) && card.hasCustomTime
               );
-              const titleClamp =
-                effectiveRows >= 2.2
-                  ? 'line-clamp-4'
-                  : effectiveRows >= 1.4
-                    ? 'line-clamp-3'
-                    : 'line-clamp-2';
-              const locClamp =
-                effectiveRows >= 2.4
-                  ? ''
-                  : effectiveRows >= 1.4
-                    ? 'line-clamp-3'
-                    : 'line-clamp-2';
+              const titleClamp = effectiveRows >= 1.4 ? '' : 'line-clamp-3';
+              const locClamp = effectiveRows >= 1.4 ? '' : 'line-clamp-2';
               const teacherClamp = effectiveRows >= 1.8 ? 'line-clamp-2' : 'line-clamp-1';
 
               return (
@@ -1879,7 +1954,7 @@ export const TimetablePage: React.FC = () => {
                     }
                   }}
                   style={{
-                    gridColumn: card.dayOfWeek + 1,
+                    gridColumn: gridCol,
                     gridRow: `${activeItem.startRow} / ${activeItem.endRow + 1}`,
                     marginTop: '2px',
                     marginBottom: '2px',
@@ -1920,7 +1995,7 @@ export const TimetablePage: React.FC = () => {
                               : undefined
                           }
                         >
-                          {card.course.name}
+                          {desktopDisplayName}
                         </div>
                       </div>
                       {renderDesktopSwitcher('course')}

@@ -22,6 +22,7 @@ export interface SemesterConfig {
 export interface Course {
   id: string;
   name: string;
+  shortName?: string; // Optional concise name displayed on weekly timetable grid
   teacher: string;
   color: string; // CourseColorId or hex
   credit?: number;
@@ -192,6 +193,7 @@ export interface AppSettings {
   jwxsUrl: string;
   minimizeToTray: boolean;
   showNonCurrentWeekCourses: boolean;
+  hideEmptyWeekend?: boolean; // Auto-hide Sat/Sun on weekly grid when weekend has no items (default true)
   timetableRowScale?: number; // 0.9 .. 2.2 (default 1.0)
   examCardColor?: string; // Reserved palette id for exam cards
   memoCardColor?: string; // Reserved palette id for timetable memo cards

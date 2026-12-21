@@ -1,27 +1,27 @@
 {
-  "version": "v2.4.1",
-  "name": "小祥工作表 V2.4.1（更新检测竞速修复）",
-  "publishedAt": "2026-12-21T05:26:00Z",
-  "htmlUrl": "https://github.com/doralt233/saki-worktable/releases/tag/v2.4.1",
-  "apkUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.4.1/SakiWorktable-V2.4.1.apk",
+  "version": "v2.5",
+  "name": "小祥工作表 V2.5（课表显示全面优化）",
+  "publishedAt": "2026-12-21T05:51:00Z",
+  "htmlUrl": "https://github.com/doralt233/saki-worktable/releases/tag/v2.5",
+  "apkUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.5/SakiWorktable-V2.5.apk",
   "apkMirrors": [
     "https://gh-proxy.org/",
     "https://edgeone.gh-proxy.org/",
     "https://ghproxy.vip/",
     "https://wget.la/"
   ],
-  "apkSha256": "56fdf14c8e27f24229dc324a2ff81c75e811eabd5dab81f4425983c5a9f37dad",
-  "apkName": "SakiWorktable-V2.4.1.apk",
-  "apkSizeBytes": 25497521,
-  "winUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.4.1/SakiWorktable-Setup-V2.4.1.exe",
+  "apkSha256": "555f52c573ef8096738dd64449178a6145af6122d1b4aa070e507722cda77b95",
+  "apkName": "SakiWorktable-V2.5.apk",
+  "apkSizeBytes": 25498847,
+  "winUrl": "https://github.com/doralt233/saki-worktable/releases/download/v2.5/SakiWorktable-Setup-V2.5.exe",
   "winMirrors": [
     "https://gh-proxy.org/",
     "https://edgeone.gh-proxy.org/",
     "https://ghproxy.vip/",
     "https://wget.la/"
   ],
-  "winSha256": "8262248ff77cea1715f4507b1b7f4169338ab989f4ac5b5f263b8f3896b49470",
-  "winName": "SakiWorktable-Setup-V2.4.1.exe",
-  "winSizeBytes": 90098522,
-  "body": "1. 更新检测升级为两轮并发竞速：优先并行探测 gh-proxy、EdgeOne、wget.la、raw 等低缓存实时源并取最高版本，彻底避免单个 jsDelivr 边缘节点缓存旧版导致误报“已是最新”。\n2. 新增 Android 原生无缓存/无 CORS 的 fetchText 更新检查通道，提升国内直连与代理切换环境下的检测成功率。\n3. 包含 V2.4 全部新特性：AI 提示词与标签清洗、周课表留白适配、备忘百分比占位与悬停展开、16 色内置主题与自添加主题色、考试/备忘专属色、成就页《春日影》跨页持续演奏。"
+  "winSha256": "eaed9b156b4831a063b830c0b29ad74979f2e40c8425045e7063bcfbb439c7f4",
+  "winName": "SakiWorktable-Setup-V2.5.exe",
+  "winSizeBytes": 90101682,
+  "body": "1. 考试与备忘完整时间显示及短备忘可读性升级：取消起止时间单行截断（不再显示“考 0...”或“19:10-...”），移动端短备忘抬高最小高度且移除单行硬截断，不再缩成 2 字省略号，同时钳制偏移位置防止溢出遮挡下一行。\n2. 长课程名自适应排版与教室号按词换行：按名称字数自动微缩字号、空间紧张时优先完整展示课名与地点（教师名让位），移动端改为按词换行避免 1-404 / 2-208 等教室号被拆成孤立尾数字。\n3. 新增“周末无课时自动隐藏周六日”（默认开启）：周六日均无安排时自动切为 5 列宽网格（单列增宽约 40%），周末有课/考试/备忘时自动恢复 7 列，并支持在课表栏与设置页一键切换。\n4. 新增可选“课表简称”：课程编辑弹窗支持填写最多 16 字简称用于周网格紧凑显示，完整课程名在详情弹窗、悬停提示与今日页保持不变。"
 }

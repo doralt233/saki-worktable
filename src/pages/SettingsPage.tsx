@@ -446,6 +446,27 @@ export const SettingsPage: React.FC = () => {
             aria-label="周课表行高缩放比例"
             className="w-full accent-blue-500"
           />
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-900/5 dark:border-white/5">
+            <div>
+              <div className="text-sm font-semibold">
+                周末无课时自动隐藏周六日
+              </div>
+              <div className="text-xs text-slate-600 dark:text-slate-400">
+                周六、周日均无课程、考试与备忘时自动切为 5 列宽网格（单列增宽约 40%）；周末有安排时自动恢复 7 列
+              </div>
+            </div>
+            <label className="self-start sm:self-center inline-flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-xl glass-pill cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={state.settings.hideEmptyWeekend ?? true}
+                onChange={(e) =>
+                  updateSettings({ hideEmptyWeekend: e.target.checked })
+                }
+              />
+              {(state.settings.hideEmptyWeekend ?? true) ? '已开启' : '常显 7 天'}
+            </label>
+          </div>
         </div>
 
         {/* Dedicated Exam & Memo Card Colors */}

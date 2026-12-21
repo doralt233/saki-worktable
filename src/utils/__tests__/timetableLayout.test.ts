@@ -3,7 +3,10 @@ import type { TimeSlot } from '@/types/models';
 import {
   addMinutesToClock,
   computeTimeRangeGridFractions,
+  computeVisibleWeekdays,
+  getCourseGridDisplayName,
   getMemoCardLayoutMetrics,
+  getMobileCourseTypography,
   groupOverlappingTimetableItems,
   normalizeTimetableRowScale,
   resolveTaskTimetableRange,
@@ -166,9 +169,9 @@ describe('timetableLayout helpers', () => {
       })
     ).toEqual({
       estimatedPx: 15,
-      minHeightPx: 26,
-      effectivePx: 26,
-      density: 'micro',
+      minHeightPx: 42,
+      effectivePx: 42,
+      density: 'compact',
     });
 
     expect(
@@ -181,8 +184,8 @@ describe('timetableLayout helpers', () => {
       })
     ).toEqual({
       estimatedPx: 36,
-      minHeightPx: 26,
-      effectivePx: 36,
+      minHeightPx: 42,
+      effectivePx: 42,
       density: 'compact',
     });
 
@@ -196,9 +199,64 @@ describe('timetableLayout helpers', () => {
       })
     ).toEqual({
       estimatedPx: 78,
-      minHeightPx: 26,
+      minHeightPx: 42,
       effectivePx: 78,
       density: 'regular',
     });
+  });
+
+  it('resolves course shortName, weekend hiding, and adaptive mobile course typography', () => {
+    expect(
+      getCourseGridDisplayName({ name: '建筑环境与能源应用工程概论', shortName: '建环概论' })
+    ).toBe('建环概论');
+    expect(
+      getCourseGridDisplayName({ name: '高等数学_01', shortName: '   ' })
+    ).toBe('高等数学');
+
+    expect(
+      computeVisibleWeekdays({
+        hideEmptyWeekend: true,
+        items: [{ dayOfWeek: 1 }, { dayOfWeek: 5 }],
+      })
+    ).toEqual([1, 2, 3, 4, 5]);
+    expect(
+      computeVisibleWeekdays({
+        hideEmptyWeekend: true,
+        items: [{ dayOfWeek: 1 }, { dayOfWeek: 6 }],
+      })
+    ).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(
+      computeVisibleWeekdays({
+        hideEmptyWeekend: false,
+        items: [{ dayOfWeek: 2 }],
+      })
+    ).toEqual([1, 2, 3, 4, 5, 6, 7]);
+
+    const long7Col = getMobileCourseTypography({
+      displayName: '建筑环境与能源应用工程概论',
+      location: '校本部西配403',
+      effectiveRows: 2,
+      isCompact5Col: false,
+    });
+    expect(long7Col.titleSizeClass).toBe('text-[8.5px]');
+    expect(long7Col.showTeacher).toBe(false);
+
+    const short5Col = getMobileCourseTypography({
+      displayName: '高等数学',
+      location: '西配403',
+      effectiveRows: 2,
+      isCompact5Col: true,
+    });
+    expect(short5Col.titleSizeClass).toBe('text-[11px]');
+    expect(short5Col.showTeacher).toBe(true);
+
+    const standard7Col = getMobileCourseTypography({
+      displayName: '大学英语（一）',
+      location: '仙葫校区 2-208',
+      effectiveRows: 2,
+      isCompact5Col: false,
+    });
+    expect(standard7Col.titleSizeClass).toBe('text-[10.5px]');
+    expect(standard7Col.showTeacher).toBe(true);
   });
 });
